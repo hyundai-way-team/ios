@@ -36,6 +36,8 @@ final class TmapLinksTests: XCTestCase {
   func testCoordinates_round() {
     XCTAssertEqual("126.942000", TmapLinks.coordinate(126.942))
     XCTAssertEqual("-33.123457", TmapLinks.coordinate(-33.1234567))
+    XCTAssertEqual("126.000000", TmapLinks.coordinate(126.0000005))
+    XCTAssertEqual("0.007812", TmapLinks.coordinate(0.0078125))
   }
 
   func testAppStore() {
