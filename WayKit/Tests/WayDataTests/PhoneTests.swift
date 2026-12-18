@@ -65,9 +65,9 @@ final class PhoneNavigatorTests: XCTestCase {
 
   private var progressCount: Int { events.filter { if case .progress = $0 { true } else { false } }.count }
 
-  func testStartGuidance_tracksAndHandsOffToMaps() async throws {
+  func testStartGuidance_onlyTracks_mapsOpenAfterThePickupExists() async throws {
     try await nav.startGuidance(destination: pickup, name: "골목 앞", address: "")
-    XCTAssertEqual([pickup], handoff.navigatedTo)
+    XCTAssertEqual([], handoff.navigatedTo, "서버에 픽업이 생기기 전에는 지도 앱을 열지 않아요")
     XCTAssertTrue(source.tracking)
     await clock.runCurrent()
     XCTAssertEqual(1, progressCount)
@@ -108,7 +108,7 @@ final class PhoneNavigatorTests: XCTestCase {
     await clock.runCurrent()
     try await nav.handOver(destination: destination, name: "식당", address: "")
     await clock.advance(by: 30_000)
-    XCTAssertEqual([pickup, destination], handoff.navigatedTo)
+    XCTAssertEqual([destination], handoff.navigatedTo)
     XCTAssertEqual(1, progressCount)
     XCTAssertFalse(source.tracking)
   }
@@ -124,7 +124,7 @@ final class PhoneNavigatorTests: XCTestCase {
       _ = try await nav.preview(destination: pickup, name: "픽업")
       XCTFail("실패해야 해요")
     } catch {
-      XCTAssertEqual("현재 위치를 알 수 없어요. 위치 권한을 확인해 주세요.", error.localizedDescription)
+      XCTAssertEqual("현재 위치를 알 수 없어요", error.localizedDescription)
     }
   }
 

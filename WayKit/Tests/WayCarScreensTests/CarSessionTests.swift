@@ -80,7 +80,7 @@ final class CarSessionTests: XCTestCase {
     h.coordinator.finish()
   }
 
-  private func makeSession(demo: PickupCandidate?) -> CarSession {
+  private func makeSession(demo: PickupCandidate?, vehicleReady: @escaping @MainActor () -> Bool = { true }) -> CarSession {
     CarSession(
       coordinator: h.coordinator,
       history: h.history,
@@ -88,9 +88,14 @@ final class CarSessionTests: XCTestCase {
       vehicles: FixedVehicleProfile(),
       prepared: { [weak self] in self?.preparedCandidate },
       demo: demo,
+      vehicleReady: vehicleReady,
       clock: h.clock
     )
   }
+
+  private var pushes: Int { host.calls.filter { if case .push = $0 { true } else { false } }.count }
+
+  private var opened: [URL] { host.calls.compactMap { if case .open(let url) = $0 { url } else { nil } } }
 
   private func record(_ id: String, _ passenger: Contact, title: String, endedAt: Int64) -> PickupRecord {
     PickupRecord(
@@ -122,13 +127,28 @@ final class CarSessionTests: XCTestCase {
     XCTAssertEqual("골목 입구 앞", home.items[1].detail)
   }
 
-  func testHome_withoutAnything_explainsWhereToPrepare() async {
+  func testHome_withoutAnything_saysSoWithoutSendingDriverToPhone() async {
     preparedCandidate = nil
     session = makeSession(demo: nil)
     await session.attach(host)
     let home = try! XCTUnwrap(host.lastHome)
     XCTAssertTrue(home.items.isEmpty)
     XCTAssertEqual("준비한 픽업이 없어요", home.emptyTitle)
+    XCTAssertEqual("지난 픽업도 아직 없어요", home.emptySubtitle)
+  }
+
+  func testQuickSecondTap_whileConfirmOpens_isIgnored() async throws {
+    let session = try XCTUnwrap(self.session)
+    await session.attach(host)
+    async let first: Void = session.select("prepared")
+    async let second: Void = session.select("demo")
+    _ = await (first, second)
+    XCTAssertEqual(1, pushes, "첫 화면 위에는 확인 화면 하나만 올려요")
+    guard case .confirm = session.screen else { return XCTFail("먼저 누른 픽업의 확인 화면이어야 해요") }
+
+    session.didReturnHome()
+    await session.select("demo")
+    XCTAssertEqual(2, pushes, "첫 화면으로 돌아온 뒤에는 다시 고를 수 있어요")
   }
 
   func testConfirm_showsWhoWhereVerdictAndMinutes() async throws {
@@ -163,7 +183,19 @@ final class CarSessionTests: XCTestCase {
     await session.select("prepared")
     let confirm = try XCTUnwrap(host.info)
     XCTAssertEqual([], confirm.buttonTitles)
-    XCTAssertTrue(try XCTUnwrap(confirm.detail("정차 금지")).contains("버스정류장"))
+    XCTAssertEqual("도착 시각에 버스정류장 정차 금지예요 · 절대 주정차 금지 · 상시", confirm.detail("정차 금지"))
+    XCTAssertFalse(confirm.items.contains { $0.detail.contains("휴대폰") }, "차 화면은 휴대폰을 보라고 하지 않아요")
+    await session.perform(.start)
+    XCTAssertTrue(h.repo.created.isEmpty)
+  }
+
+  func testWithoutVehicle_cannotStart_andSaysWhy() async throws {
+    session = makeSession(demo: demo, vehicleReady: { false })
+    await session.attach(host)
+    await session.select("prepared")
+    let confirm = try XCTUnwrap(host.info)
+    XCTAssertEqual([], confirm.buttonTitles)
+    XCTAssertEqual("출발 문자에 넣을 차 정보가 없어요", confirm.detail("차 정보"))
     await session.perform(.start)
     XCTAssertTrue(h.repo.created.isEmpty)
   }
@@ -186,6 +218,7 @@ final class CarSessionTests: XCTestCase {
     XCTAssertEqual(Fixtures.destination, h.repo.created.first?.plan.destination)
     XCTAssertEqual("김도윤", h.repo.created.first?.plan.vehicle.driverName)
     XCTAssertEqual(Fixtures.pickupLocation, h.nav.guidedTo)
+    XCTAssertEqual([MapsLinks.directions(to: Fixtures.pickupLocation)], opened, "픽업이 생긴 뒤 Apple 지도에 길안내를 넘겨요")
     XCTAssertEqual(.pickup, session.screen)
     guard case .pickup(let pickup) = host.calls.last else { return XCTFail("픽업 화면이어야 해요") }
     XCTAssertEqual("서연 님에게 가는 중", pickup.title)
@@ -202,6 +235,23 @@ final class CarSessionTests: XCTestCase {
     await session.perform(.start)
     XCTAssertEqual("출발하지 못했어요. 지금은 픽업을 만들 수 없어요", host.info?.detail("확인하지 못했어요"))
     XCTAssertNotEqual(.pickup, session.screen)
+    XCTAssertEqual([], opened, "픽업을 못 만들었으면 지도 앱을 열지 않아요")
+  }
+
+  func testDemo_withoutDirections_neverOpensMaps() async throws {
+    session = CarSession(
+      coordinator: h.coordinator,
+      history: h.history,
+      checkPoint: CheckPickupPointUseCase(places: FakePlaceRepository(), restrictions: restrictions, navigator: h.nav, clock: h.clock),
+      vehicles: FixedVehicleProfile(),
+      prepared: { [weak self] in self?.preparedCandidate },
+      demo: demo,
+      directions: nil,
+      clock: h.clock
+    )
+    await startPrepared()
+    XCTAssertEqual(.pickup, session.screen)
+    XCTAssertEqual([], opened)
   }
 
   func testPickupScreen_refreshesOnlyOnMeaningfulChanges_atMostEveryTenSeconds() async throws {
@@ -225,12 +275,36 @@ final class CarSessionTests: XCTestCase {
     XCTAssertEqual("서연 님을 기다리는 중", host.info?.title)
   }
 
+  func testPickupScreen_remainingMinutesFollowTheDrive_evenWhenArrivalStaysTheSame() async throws {
+    await startPrepared()
+    XCTAssertEqual("약 12분", host.info?.detail("남은 시간"))
+    let arrival: Int64 = 12 * 60_000
+    var updatesBefore = host.updates
+    for _ in 0..<100 {
+      await h.advance(by: 3_000)
+      let remaining = Int((arrival - h.now) / 1000)
+      h.nav.emit(.progress(location: nil, remainingSeconds: remaining, remainingMeters: remaining * 5, arrivalAtMillis: arrival))
+      await h.runCurrent()
+      if h.now == 60_000 {
+        XCTAssertEqual("약 11분", host.info?.detail("남은 시간"))
+        XCTAssertEqual(updatesBefore + 1, host.updates, "남은 시간은 분이 바뀔 때만 다시 그려요")
+        updatesBefore = host.updates
+      }
+    }
+    await h.advance(by: 10_000)
+    await h.runCurrent()
+    XCTAssertEqual(Int((arrival - 300_000) / 1000), h.coordinator.state?.remainingSeconds)
+    XCTAssertEqual("약 7분", host.info?.detail("남은 시간"))
+    XCTAssertEqual(TimeText.hhmm(arrival), host.info?.detail("도착 예정"))
+    XCTAssertLessThanOrEqual(host.updates - updatesBefore, 4, "5분 동안 분이 바뀐 만큼만 그려요")
+  }
+
   func testWaiting_showsEndTimeNotCountdown_andOffersCallWhenDue() async throws {
     await startPrepared()
     let arrivedAt = h.now
     await session.perform(.arrived)
     let waiting = try XCTUnwrap(host.info)
-    XCTAssertEqual("\(TimeText.hhmmss(arrivedAt + 60_000)) 까지 기다려요", waiting.detail("대기"))
+    XCTAssertEqual("\(TimeText.hhmmss(arrivedAt + 60_000))까지 기다려요", waiting.detail("대기"))
     XCTAssertEqual(["탑승 완료", "픽업 취소"], waiting.buttonTitles)
 
     let updates = host.updates

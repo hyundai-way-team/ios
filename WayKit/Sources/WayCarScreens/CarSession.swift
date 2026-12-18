@@ -1,4 +1,5 @@
 import Foundation
+import WayData
 import WayDomain
 
 @MainActor
@@ -36,6 +37,8 @@ public final class CarSession {
   private let vehicles: any VehicleProfileRepository
   private let prepared: @MainActor () -> PickupCandidate?
   private let demo: PickupCandidate?
+  private let vehicleReady: @MainActor () -> Bool
+  private let directions: (@Sendable (LatLng) -> URL)?
   private let clock: any WayClock
 
   private weak var host: (any CarScreenHost)?
@@ -54,6 +57,8 @@ public final class CarSession {
     vehicles: any VehicleProfileRepository,
     prepared: @escaping @MainActor () -> PickupCandidate?,
     demo: PickupCandidate?,
+    vehicleReady: @escaping @MainActor () -> Bool = { true },
+    directions: (@Sendable (LatLng) -> URL)? = MapsLinks.directions(to:),
     clock: any WayClock = SystemClock()
   ) {
     self.coordinator = coordinator
@@ -62,6 +67,8 @@ public final class CarSession {
     self.vehicles = vehicles
     self.prepared = prepared
     self.demo = demo
+    self.vehicleReady = vehicleReady
+    self.directions = directions
     self.clock = clock
   }
 
@@ -92,7 +99,7 @@ public final class CarSession {
   }
 
   public func select(_ itemId: String) async {
-    guard let item = home?.items.first(where: { $0.id == itemId }) else { return }
+    guard screen == .home, let item = home?.items.first(where: { $0.id == itemId }) else { return }
     switch item.target {
     case .activePickup:
       showPickupScreen()
@@ -146,7 +153,7 @@ public final class CarSession {
       let result = try await checkPoint(candidate.pickupPoint, place: candidate.place)
       guard screen == .confirm(candidate) else { return }
       check = result
-      host?.updateInfo(CarScreens.confirm(candidate, check: result, now: clock.now()))
+      host?.updateInfo(CarScreens.confirm(candidate, check: result, now: clock.now(), vehicleMissing: !vehicleReady()))
     } catch {
       guard screen == .confirm(candidate) else { return }
       check = nil
@@ -155,12 +162,13 @@ public final class CarSession {
   }
 
   private func start() async {
-    guard case .confirm(let candidate) = screen, let check, check.canConfirm, !starting else { return }
+    guard case .confirm(let candidate) = screen, let check, check.canConfirm, vehicleReady(), !starting else { return }
     starting = true
     defer { starting = false }
     let plan = candidate.plan(check: check, vehicle: await vehicles.myVehicle())
     do {
       try await coordinator.start(plan)
+      if let url = directions?(plan.pickupPoint.location) { host?.open(url) }
       showPickupScreen()
     } catch {
       self.check = nil

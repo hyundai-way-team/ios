@@ -30,7 +30,7 @@ public enum NavigatorError: Error, Equatable, LocalizedError {
 
   public var errorDescription: String? {
     switch self {
-    case .noLocation: "현재 위치를 알 수 없어요. 위치 권한을 확인해 주세요."
+    case .noLocation: "현재 위치를 알 수 없어요"
     }
   }
 }
@@ -65,7 +65,6 @@ public final class PhoneNavigator: Navigator {
     stopTracking()
     location.startTracking()
     tracking = Task { [weak self] in await self?.track(destination) }
-    try handoff.navigate(to: destination, name: name)
   }
 
   public func stopGuidance() {

@@ -41,7 +41,7 @@ public enum CarScreens {
         )
       )
     }
-    return CarHomeContent(title: "WAY 픽업", sections: sections, emptyTitle: "준비한 픽업이 없어요", emptySubtitle: "휴대폰의 WAY 앱에서 픽업을 준비해 주세요")
+    return CarHomeContent(title: "WAY 픽업", sections: sections, emptyTitle: "준비한 픽업이 없어요", emptySubtitle: "지난 픽업도 아직 없어요")
   }
 
   public static func confirmLoading(_ candidate: PickupCandidate) -> CarInfoContent {
@@ -52,7 +52,7 @@ public enum CarScreens {
     )
   }
 
-  public static func confirm(_ candidate: PickupCandidate, check: PickupPointCheck, now: Int64) -> CarInfoContent {
+  public static func confirm(_ candidate: PickupCandidate, check: PickupPointCheck, now: Int64, vehicleMissing: Bool = false) -> CarInfoContent {
     var items = [
       CarInfoItem("동승자", "\(candidate.passenger.callName) 님"),
       CarInfoItem("픽업 위치", check.point.description.title),
@@ -62,15 +62,18 @@ public enum CarScreens {
     case .notFound:
       items.append(CarInfoItem("정차", "도착 시각에 정차할 수 있어요"))
     case .noStopping(let zone):
-      items.append(CarInfoItem("정차 금지", "도착 시각에 \(zone.name) 정차 금지예요 · \(zone.rule). 휴대폰에서 픽업 위치를 옮겨 주세요."))
+      items.append(CarInfoItem("정차 금지", "도착 시각에 \(zone.name) 정차 금지예요 · \(zone.rule)"))
     }
     if let destination = candidate.destination {
       items.append(CarInfoItem("목적지", destination.name))
     }
+    if vehicleMissing {
+      items.append(CarInfoItem("차 정보", "출발 문자에 넣을 차 정보가 없어요"))
+    }
     return CarInfoContent(
       title: "\(candidate.passenger.callName) 님 픽업",
       items: items,
-      buttons: check.canConfirm ? [CarButton("출발", .start, style: .confirm)] : []
+      buttons: check.canConfirm && !vehicleMissing ? [CarButton("출발", .start, style: .confirm)] : []
     )
   }
 
@@ -86,13 +89,12 @@ public enum CarScreens {
     let name = s.plan.passenger.callName
     switch s.phase {
     case .driving:
-      let remaining = s.remainingSeconds.map { $0 <= 0 ? "곧 도착" : "약 \(minutes($0))분" } ?? "-"
       return CarInfoContent(
         title: "\(name) 님에게 가는 중",
         items: [
           CarInfoItem("픽업 위치", s.plan.pickupPoint.description.title),
           CarInfoItem("동승자", passengerLine(s)),
-          CarInfoItem("남은 시간", remaining),
+          CarInfoItem("남은 시간", remainingText(s)),
           CarInfoItem("도착 예정", TimeText.hhmm(s.arrivalAtMillis)),
         ],
         buttons: [CarButton("도착했어요", .arrived), CarButton("탑승 완료", .boarded, style: .confirm), CarButton("픽업 취소", .cancelPickup, style: .cancel)]
@@ -107,7 +109,7 @@ public enum CarScreens {
         title: "\(name) 님을 기다리는 중",
         items: [
           CarInfoItem("픽업 위치", s.plan.pickupPoint.description.title),
-          CarInfoItem("대기", "\(TimeText.hhmmss(endsAt)) 까지 기다려요"),
+          CarInfoItem("대기", "\(TimeText.hhmmss(endsAt))까지 기다려요"),
           CarInfoItem("동승자", passengerLine(s)),
         ],
         buttons: buttons
@@ -138,6 +140,10 @@ public enum CarScreens {
       title: "\(s.plan.passenger.callName) 님 픽업을 취소할까요?",
       buttons: [CarButton("취소하기", .confirmCancel, style: .destructive), CarButton("계속하기", .keepPickup, style: .cancel)]
     )
+  }
+
+  public static func remainingText(_ s: PickupState) -> String {
+    s.remainingSeconds.map { $0 <= 0 ? "곧 도착" : "약 \(minutes($0))분" } ?? "-"
   }
 
   public static func passengerLine(_ s: PickupState) -> String {

@@ -6,6 +6,7 @@ public struct CarRefreshGate: Sendable {
   public struct Key: Hashable, Sendable {
     public let phase: PickupPhase
     public let passenger: String
+    public let remaining: String?
     public let arrivalMinute: Int64
     public let callOffered: Bool
     public let nextCanceled: Bool
@@ -14,6 +15,7 @@ public struct CarRefreshGate: Sendable {
     public init(_ s: PickupState) {
       phase = s.phase
       passenger = CarScreens.passengerLine(s)
+      remaining = s.phase == .driving ? CarScreens.remainingText(s) : nil
       arrivalMinute = s.arrivalAtMillis / 60_000
       callOffered = s.callOffered
       nextCanceled = s.nextCanceled
