@@ -20,7 +20,7 @@ final class CarTemplatesTests: XCTestCase {
     XCTAssertEqual(["도착했어요", "탑승 완료", "픽업 취소"], template.actions.map(\.title))
     XCTAssertEqual([.normal, .confirm, .cancel], template.actions.map(\.textStyle))
 
-    CarTemplates.update(template, with: CarInfoContent(title: "서연 님을 기다리는 중", items: [CarInfoItem("대기", "18:31:05 까지 기다려요")], buttons: [CarButton("탑승 완료", .boarded)])) { tapped.append($0) }
+    CarTemplates.update(template, with: CarInfoContent(title: "서연 님을 기다리는 중", items: [CarInfoItem("대기", "18:31:05까지 기다려요")], buttons: [CarButton("탑승 완료", .boarded)])) { tapped.append($0) }
     XCTAssertEqual("서연 님을 기다리는 중", template.title)
     XCTAssertEqual(["대기"], template.items.map(\.title))
     XCTAssertEqual(["탑승 완료"], template.actions.map(\.title))

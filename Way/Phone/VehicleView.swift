@@ -4,6 +4,7 @@ import WayDomain
 
 struct VehicleView: View {
   let store: VehicleProfileStore
+  let demoMode: Bool
   @State private var description = ""
   @State private var plate = ""
   @State private var driver = ""
@@ -26,7 +27,7 @@ struct VehicleView: View {
     }
     .navigationTitle("내 차")
     .onAppear {
-      let vehicle = store.vehicle ?? FixedVehicleProfile.demo
+      guard let vehicle = store.vehicle ?? (demoMode ? FixedVehicleProfile.demo : nil) else { return }
       description = vehicle.description
       plate = vehicle.plateNumber
       driver = vehicle.driverName

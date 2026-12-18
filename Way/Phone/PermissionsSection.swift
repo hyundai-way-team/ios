@@ -46,7 +46,7 @@ struct PermissionsSection: View {
       Text("권한")
     } footer: {
       if location.authorization == .denied || notifications == .denied {
-        Text("꺼진 권한은 설정 앱의 WAY 에서 켤 수 있어요.")
+        Text("꺼진 권한은 설정 앱의 WAY에서 켤 수 있어요.")
       }
     }
     .task { await refresh() }

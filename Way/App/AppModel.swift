@@ -81,9 +81,13 @@ final class AppModel {
       vehicles: FixedVehicleProfile(load: { vehicleStore.vehicle }),
       prepared: { preparedStore.candidate },
       demo: demoMode ? Self.demoCandidate : nil,
+      vehicleReady: { demoMode || vehicleStore.vehicle != nil },
+      directions: demoMode ? nil : MapsLinks.directions(to:),
       clock: clock
     )
   }
+
+  var needsVehicle: Bool { !config.demoMode && vehicleStore.vehicle == nil }
 
   static var demoCandidate: PickupCandidate {
     PickupCandidate(passenger: FakeWorld.contacts[0], place: FakeWorld.places[0], pickupPoint: FakeWorld.villaAlleyEntrance, destination: demoDestination)
@@ -113,6 +117,14 @@ final class AppModel {
   func sendDepartureText() {
     guard let text = departureText else { return }
     composer.presentComposer(text)
+  }
+
+  func cancelPickup() {
+    coordinator.cancel()
+  }
+
+  func finishPickup() {
+    coordinator.finish()
   }
 }
 

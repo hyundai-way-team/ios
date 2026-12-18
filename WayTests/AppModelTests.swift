@@ -48,4 +48,28 @@ final class AppModelTests: XCTestCase {
     let confirm = try XCTUnwrap(host.infos.last)
     XCTAssertEqual(["출발"], confirm.buttons.map(\.title), "\(confirm)")
   }
+
+  func testPhoneCanCancelThePickup_whenCarPlayIsGone() async throws {
+    let model = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: true), defaults: defaults, historyFile: historyFile)
+    let host = Host()
+    await model.carSession.attach(host)
+    await model.carSession.select("demo")
+    await model.carSession.perform(.start)
+    XCTAssertEqual(.driving, model.coordinator.state?.phase)
+    model.carSession.detach()
+
+    model.cancelPickup()
+    XCTAssertNil(model.coordinator.state)
+    XCTAssertFalse(model.coordinator.hasActivePickup)
+  }
+
+  func testOutsideDemo_vehicleIsRequired() {
+    let demo = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: true), defaults: defaults, historyFile: historyFile)
+    XCTAssertFalse(demo.needsVehicle, "데모 모드는 데모 차량을 써요")
+
+    let model = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false), defaults: defaults, historyFile: historyFile)
+    XCTAssertTrue(model.needsVehicle)
+    model.vehicleStore.save(MyVehicle(description: "검은색 쏘나타", plateNumber: "34나 5678", driverName: "박운전"))
+    XCTAssertFalse(model.needsVehicle)
+  }
 }

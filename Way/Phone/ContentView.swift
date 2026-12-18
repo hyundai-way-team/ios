@@ -16,15 +16,21 @@ struct ContentView: View {
           }
         }
         if let pickup = model.pickup {
-          ActivePickupSection(pickup: pickup, canSendLink: model.departureText != nil) { model.sendDepartureText() }
+          ActivePickupSection(
+            pickup: pickup,
+            canSendLink: model.departureText != nil,
+            sendLink: { model.sendDepartureText() },
+            cancel: { model.cancelPickup() },
+            finish: { model.finishPickup() }
+          )
         }
         PreparedSection(candidate: model.prepared.candidate, prepare: { preparing = true }, clear: { model.prepared.save(nil) })
         PermissionsSection(location: model.location)
         Section("내 차") {
           NavigationLink {
-            VehicleView(store: model.vehicleStore)
+            VehicleView(store: model.vehicleStore, demoMode: model.config.demoMode)
           } label: {
-            LabeledContent("동승자에게 보낼 차 정보", value: model.vehicleStore.vehicle?.plateNumber ?? "기본값")
+            LabeledContent("동승자에게 보낼 차 정보", value: model.vehicleStore.vehicle?.plateNumber ?? (model.config.demoMode ? "데모 차량" : "없음"))
           }
         }
         if let message = model.errors.message {
@@ -46,6 +52,9 @@ private struct ActivePickupSection: View {
   let pickup: PickupState
   let canSendLink: Bool
   let sendLink: () -> Void
+  let cancel: () -> Void
+  let finish: () -> Void
+  @State private var confirmingCancel = false
 
   var body: some View {
     Section("진행 중인 픽업") {
@@ -57,6 +66,17 @@ private struct ActivePickupSection: View {
       }
       Button("링크 문자 보내기", systemImage: "message", action: sendLink)
         .disabled(!canSendLink)
+      if pickup.isBoarded {
+        Button("끝내기", systemImage: "flag.checkered", action: finish)
+      } else {
+        Button("픽업 취소", systemImage: "xmark.circle", role: .destructive) { confirmingCancel = true }
+          .confirmationDialog("\(pickup.plan.passenger.callName) 님 픽업을 취소할까요?", isPresented: $confirmingCancel, titleVisibility: .visible) {
+            Button("취소하기", role: .destructive, action: cancel)
+            Button("계속하기", role: .cancel) {}
+          } message: {
+            Text("동승자 링크가 닫히고 위치 추적이 멈춰요.")
+          }
+      }
     }
   }
 
@@ -90,7 +110,7 @@ private struct PreparedSection: View {
     } header: {
       Text("준비한 픽업")
     } footer: {
-      Text("준비한 픽업은 CarPlay 첫 화면 맨 위에 보여요. 차에서는 고르고 출발만 누르면 돼요.")
+      Text("준비한 픽업은 CarPlay 첫 화면에 보여요. 차에서는 고르고 출발만 누르면 돼요.")
     }
   }
 }

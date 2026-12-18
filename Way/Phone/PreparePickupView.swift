@@ -94,13 +94,27 @@ struct PreparePickupView: View {
         }
       }
 
+      if model.needsVehicle {
+        Section {
+          NavigationLink {
+            VehicleView(store: model.vehicleStore, demoMode: model.config.demoMode)
+          } label: {
+            Label("내 차 정보 저장하기", systemImage: "car")
+          }
+        } header: {
+          Text("내 차")
+        } footer: {
+          Text("출발 문자에 차 설명과 번호가 들어가요. 내 차 정보를 저장해야 픽업을 준비할 수 있어요.")
+        }
+      }
+
       Section {
         Button("준비한 픽업으로 저장") {
           guard let candidate else { return }
           model.prepared.save(candidate)
           done()
         }
-        .disabled(candidate == nil)
+        .disabled(candidate == nil || model.needsVehicle)
       }
     }
     .navigationTitle("픽업 준비")
@@ -129,7 +143,7 @@ struct PreparePickupView: View {
       check = .checked(result)
     } catch {
       guard !Task.isCancelled else { return }
-      check = .failed(error.localizedDescription)
+      check = .failed((error as? NavigatorError) == .noLocation ? "현재 위치를 알 수 없어요. 첫 화면의 권한에서 위치를 허용해 주세요." : error.localizedDescription)
     }
   }
 
