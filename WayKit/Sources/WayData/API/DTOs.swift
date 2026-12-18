@@ -158,6 +158,18 @@ public struct WalkRouteResponse: Codable, Hashable, Sendable {
   }
 }
 
+public struct CarRouteResponse: Codable, Hashable, Sendable {
+  public let meters: Int
+  public let seconds: Int
+  public let source: String
+
+  public init(meters: Int, seconds: Int, source: String) {
+    self.meters = meters
+    self.seconds = seconds
+    self.source = source
+  }
+}
+
 public struct PassengerStatusResponse: Codable, Hashable, Sendable {
   public var linkOpened: Bool
   public var sharing: String

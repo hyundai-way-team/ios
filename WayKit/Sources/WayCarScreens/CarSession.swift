@@ -38,7 +38,7 @@ public final class CarSession {
   private let prepared: @MainActor () -> PickupCandidate?
   private let demo: PickupCandidate?
   private let vehicleReady: @MainActor () -> Bool
-  private let directions: (@Sendable (LatLng) -> URL)?
+  private let directions: (@MainActor (LatLng, String) -> URL)?
   private let clock: any WayClock
 
   private weak var host: (any CarScreenHost)?
@@ -58,7 +58,7 @@ public final class CarSession {
     prepared: @escaping @MainActor () -> PickupCandidate?,
     demo: PickupCandidate?,
     vehicleReady: @escaping @MainActor () -> Bool = { true },
-    directions: (@Sendable (LatLng) -> URL)? = MapsLinks.directions(to:),
+    directions: (@MainActor (LatLng, String) -> URL)? = { location, _ in MapsLinks.directions(to: location) },
     clock: any WayClock = SystemClock()
   ) {
     self.coordinator = coordinator
@@ -168,7 +168,7 @@ public final class CarSession {
     let plan = candidate.plan(check: check, vehicle: await vehicles.myVehicle())
     do {
       try await coordinator.start(plan)
-      if let url = directions?(plan.pickupPoint.location) { host?.open(url) }
+      if let url = directions?(plan.pickupPoint.location, plan.pickupPoint.description.title) { host?.open(url) }
       showPickupScreen()
     } catch {
       self.check = nil

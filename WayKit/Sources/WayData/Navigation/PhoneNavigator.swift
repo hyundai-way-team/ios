@@ -92,7 +92,7 @@ public final class PhoneNavigator: Navigator {
     while !Task.isCancelled {
       let here = await location.currentLocation()
       if Task.isCancelled { return }
-      if let here, trip == nil || clock.now() - tripAt >= PickupTrack.tripRefreshMillis {
+      if let here, trip == nil || clock.now() - tripAt >= estimator.refreshMillis {
         if let route = try? await estimator.estimate(from: here, to: destination) {
           trip = PickupTrack.Trip(meters: route.distanceMeters, seconds: route.durationSeconds, from: here)
           tripAt = clock.now()

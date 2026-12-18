@@ -21,6 +21,11 @@ public protocol WayAPI: AnyObject, Sendable {
 }
 
 @MainActor
+public protocol CarRouteAPI: AnyObject, Sendable {
+  func carRoute(from: LatLng, to: LatLng) async -> ApiState<CarRouteResponse>
+}
+
+@MainActor
 public protocol PassengerUpdates: AnyObject, Sendable {
   func passengerUpdates(pickupId: String) -> Feed<PassengerStatusResponse>
 }
@@ -52,7 +57,7 @@ public enum WayServer {
 }
 
 @MainActor
-public final class WayApiClient: WayAPI {
+public final class WayApiClient: WayAPI, CarRouteAPI {
   private let base: URL
   private let session: URLSession
   private let encoder = JSONEncoder()
@@ -103,6 +108,22 @@ public final class WayApiClient: WayAPI {
 
   public func completePickup(pickupId: String, _ request: CompletePickupRequest) async -> ApiState<Void> {
     await postEmpty("pickups/\(WayServer.pathSegment(pickupId))/complete", request)
+  }
+
+  public nonisolated static let carRouteTimeout: TimeInterval = 8
+
+  public func carRoute(from: LatLng, to: LatLng) async -> ApiState<CarRouteResponse> {
+    let query = [
+      URLQueryItem(name: "fromLat", value: "\(from.latitude)"),
+      URLQueryItem(name: "fromLng", value: "\(from.longitude)"),
+      URLQueryItem(name: "toLat", value: "\(to.latitude)"),
+      URLQueryItem(name: "toLng", value: "\(to.longitude)"),
+    ]
+    var request = URLRequest(url: url("routes/car", query))
+    request.httpMethod = "GET"
+    request.timeoutInterval = Self.carRouteTimeout
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    return await call(request).flatMapDecode(decoder)
   }
 
   private func url(_ path: String, _ query: [URLQueryItem] = []) -> URL {

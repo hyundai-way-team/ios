@@ -254,6 +254,29 @@ final class CarSessionTests: XCTestCase {
     XCTAssertEqual([], opened)
   }
 
+  func testDirections_getThePickupPointAndItsName_soTheAppCanChooseTmap() async throws {
+    var asked: [(LatLng, String)] = []
+    session = CarSession(
+      coordinator: h.coordinator,
+      history: h.history,
+      checkPoint: CheckPickupPointUseCase(places: FakePlaceRepository(), restrictions: restrictions, navigator: h.nav, clock: h.clock),
+      vehicles: FixedVehicleProfile(),
+      prepared: { [weak self] in self?.preparedCandidate },
+      demo: demo,
+      directions: { location, name in
+        asked.append((location, name))
+        return URL(string: "tmap://?rGoName=x")!
+      },
+      clock: h.clock
+    )
+    await startPrepared()
+    let title = try XCTUnwrap(h.repo.created.first?.plan.pickupPoint.description.title)
+    XCTAssertEqual(1, asked.count)
+    XCTAssertEqual(Fixtures.pickupLocation, asked.first?.0)
+    XCTAssertEqual(title, asked.first?.1)
+    XCTAssertEqual([URL(string: "tmap://?rGoName=x")!], opened)
+  }
+
   func testPickupScreen_refreshesOnlyOnMeaningfulChanges_atMostEveryTenSeconds() async throws {
     await startPrepared()
     let before = host.updates
