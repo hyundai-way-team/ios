@@ -41,6 +41,25 @@ final class RecordingHandoff: NavigationHandoff {
 }
 
 @MainActor
+final class SlowEstimator: RouteEstimator {
+  private let clock: ManualClock
+  private let waits: [Int64]
+  private(set) var calls = 0
+
+  init(clock: ManualClock, waits: [Int64]) {
+    self.clock = clock
+    self.waits = waits
+  }
+
+  func estimate(from: LatLng, to: LatLng) async throws -> RoutePreview {
+    let wait = calls < waits.count ? waits[calls] : 0
+    calls += 1
+    if wait > 0 { try await clock.sleep(milliseconds: wait) }
+    return try await StraightLineRouteEstimator().estimate(from: from, to: to)
+  }
+}
+
+@MainActor
 final class PhoneNavigatorTests: XCTestCase {
   private let clock = ManualClock()
   private let pickup = LatLng(37.5, 127.0)
@@ -91,6 +110,48 @@ final class PhoneNavigatorTests: XCTestCase {
     XCTAssertEqual(.arrived(atMillis: 3_000), arrivals.first)
     XCTAssertFalse(nav.isTracking)
     XCTAssertEqual(0, clock.pendingSleeps)
+  }
+
+  private func useEstimator(_ estimator: any RouteEstimator) {
+    subscription?.cancel()
+    nav = PhoneNavigator(location: source, handoff: handoff, estimator: estimator, clock: clock)
+    subscription = nav.events.subscribe { [weak self] in self?.events.append($0) }
+  }
+
+  func testASlowFirstAnswer_isWaitedFor_thenTheNewestFixIsUsed() async throws {
+    useEstimator(SlowEstimator(clock: clock, waits: [5_000]))
+    try await nav.startGuidance(destination: pickup, name: "골목 앞", address: "")
+    await clock.runCurrent()
+    XCTAssertEqual(0, progressCount)
+
+    let half = LatLng(37.505, 127.0)
+    source.here = half
+    await clock.advance(by: 5_001)
+    XCTAssertEqual(1, progressCount)
+    guard case .progress(let location, _, let meters, _) = events.first else { return XCTFail() }
+    XCTAssertEqual(half, location)
+    XCTAssertEqual(723, meters, accuracy: 5, "37.51 에서 물은 답을 반쯤 온 만큼 줄여 써요")
+  }
+
+  func testASlowRefresh_doesNotStopProgressOrArrival() async throws {
+    let estimator = SlowEstimator(clock: clock, waits: [0, 8_000])
+    useEstimator(estimator)
+    try await nav.startGuidance(destination: pickup, name: "골목 앞", address: "")
+    await clock.runCurrent()
+    await clock.advance(by: 12_001)
+    XCTAssertEqual(5, progressCount)
+
+    source.here = LatLng(37.505, 127.0)
+    await clock.advance(by: 6_000)
+    XCTAssertEqual(2, estimator.calls)
+    XCTAssertEqual(7, progressCount)
+
+    source.here = LatLng(37.5002, 127.0)
+    await clock.advance(by: 3_000)
+    XCTAssertEqual(.arrived(atMillis: 21_000), events.last)
+    XCTAssertFalse(nav.isTracking)
+    await clock.runCurrent()
+    XCTAssertEqual(0, clock.pendingSleeps, "도착하면 다시 묻기도 멈춰요")
   }
 
   func testStopGuidance_stopsPollingAndLocation() async throws {

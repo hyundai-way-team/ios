@@ -44,6 +44,8 @@ public final class PhoneNavigator: Navigator {
   private let handoff: any NavigationHandoff
   private let clock: any WayClock
   private var tracking: Task<Void, Never>?
+  private var trip: PickupTrack.Trip?
+  private var refreshing: Task<Void, Never>?
 
   public init(location: any LocationSource, handoff: any NavigationHandoff, estimator: any RouteEstimator = StraightLineRouteEstimator(), clock: any WayClock = SystemClock()) {
     self.location = location
@@ -83,21 +85,31 @@ public final class PhoneNavigator: Navigator {
   private func stopTracking() {
     tracking?.cancel()
     tracking = nil
+    refreshing?.cancel()
+    refreshing = nil
+    trip = nil
     location.stopTracking()
   }
 
   private func track(_ destination: LatLng) async {
-    var trip: PickupTrack.Trip?
-    var tripAt: Int64 = 0
+    var askedAt: Int64 = 0
     while !Task.isCancelled {
-      let here = await location.currentLocation()
+      var here = await location.currentLocation()
       if Task.isCancelled { return }
-      if let here, trip == nil || clock.now() - tripAt >= estimator.refreshMillis {
-        if let route = try? await estimator.estimate(from: here, to: destination) {
-          trip = PickupTrack.Trip(meters: route.distanceMeters, seconds: route.durationSeconds, from: here)
-          tripAt = clock.now()
-        }
+      if let from = here, trip == nil {
+        askedAt = clock.now()
+        let route = try? await estimator.estimate(from: from, to: destination)
         if Task.isCancelled { return }
+        if let route {
+          trip = PickupTrack.Trip(meters: route.distanceMeters, seconds: route.durationSeconds, from: from)
+        }
+        if clock.now() > askedAt {
+          here = await location.currentLocation() ?? from
+          if Task.isCancelled { return }
+        }
+      } else if let from = here, refreshing == nil, clock.now() - askedAt >= estimator.refreshMillis {
+        askedAt = clock.now()
+        refreshing = Task { [weak self] in await self?.refresh(from: from, to: destination) }
       }
       if let progress = PickupTrack.progress(here, destination: destination, trip: trip, now: clock.now()) {
         events.send(progress)
@@ -105,6 +117,8 @@ public final class PhoneNavigator: Navigator {
       if PickupTrack.arrived(here, destination: destination) {
         events.send(.arrived(atMillis: clock.now()))
         tracking = nil
+        refreshing?.cancel()
+        refreshing = nil
         return
       }
       do {
@@ -112,6 +126,15 @@ public final class PhoneNavigator: Navigator {
       } catch {
         return
       }
+    }
+  }
+
+  private func refresh(from: LatLng, to destination: LatLng) async {
+    let route = try? await estimator.estimate(from: from, to: destination)
+    if Task.isCancelled { return }
+    refreshing = nil
+    if let route {
+      trip = PickupTrack.Trip(meters: route.distanceMeters, seconds: route.durationSeconds, from: from)
     }
   }
 }
