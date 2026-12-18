@@ -27,7 +27,7 @@ public enum PassengerTexts {
   }
 
   public static func arrivedAlert(waitSeconds: Int) -> Alert {
-    Alert(title: "차가 픽업 위치에 도착했어요", body: "\(waitText(waitSeconds)) 안에 탑승해 주세요.")
+    Alert(title: "차량이 픽업 위치에 도착했어요", body: "\(waitText(waitSeconds)) 안에 탑승해 주세요.")
   }
 
   public static func alert(for view: PassengerView) -> Alert? {
