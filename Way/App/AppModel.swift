@@ -60,7 +60,7 @@ final class AppModel {
       let client = WayApiClient(serverURL: config.serverURL)
       api = client
       updates = PassengerSocket(serverURL: config.serverURL, transport: URLSessionWebSocketTransport(), clock: clock)
-      navigator = PhoneNavigator(location: location, handoff: handoff, estimator: ServerRouteEstimator(api: client), clock: clock)
+      navigator = PhoneNavigator(location: location, handoff: handoff, estimator: ServerRouteEstimator(api: client, clock: clock), clock: clock)
       places = MapKitPlaceRepository(location: location)
     }
     let demoMode = config.demoMode

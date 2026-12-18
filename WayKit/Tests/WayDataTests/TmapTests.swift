@@ -81,6 +81,25 @@ final class FakeCarRouteAPI: CarRouteAPI {
 }
 
 @MainActor
+final class HangingCarRouteAPI: CarRouteAPI {
+  let clock: ManualClock
+  var cancelled = false
+
+  init(clock: ManualClock) {
+    self.clock = clock
+  }
+
+  func carRoute(from: LatLng, to: LatLng) async -> ApiState<CarRouteResponse> {
+    do {
+      try await clock.sleep(milliseconds: 600_000)
+    } catch {
+      cancelled = true
+    }
+    return .fail(FailState(code: ApiErrors.networkCode, message: ApiErrors.networkMessage))
+  }
+}
+
+@MainActor
 final class ServerRouteEstimatorTests: XCTestCase {
   private let car = LatLng(37.557213, 126.958694)
   private let pickup = LatLng(37.5567, 126.942)
@@ -117,6 +136,24 @@ final class ServerRouteEstimatorTests: XCTestCase {
     let fallback = try await ServerRouteEstimator(api: api).estimate(from: car, to: pickup)
     let guess = try await StraightLineRouteEstimator().estimate(from: car, to: pickup)
     XCTAssertEqual(guess, fallback)
+  }
+
+  func testASlowServer_isGivenUpAfterEightSecondsInAll() async throws {
+    let clock = ManualClock()
+    let api = HangingCarRouteAPI(clock: clock)
+    let estimator = ServerRouteEstimator(api: api, clock: clock)
+    let task = Task { try await estimator.estimate(from: car, to: pickup) }
+
+    await clock.advance(by: 7_999)
+    XCTAssertFalse(api.cancelled)
+    XCTAssertEqual(2, clock.pendingSleeps)
+
+    await clock.advance(by: 2)
+    let route = try await task.value
+    let guess = try await StraightLineRouteEstimator().estimate(from: car, to: pickup)
+    XCTAssertEqual(guess, route)
+    XCTAssertTrue(api.cancelled, "늦은 서버 물음은 끊어요")
+    XCTAssertEqual(0, clock.pendingSleeps)
   }
 
   func testPhoneNavigator_asksTheServerOncePerMinute_andScalesInBetween() async throws {
