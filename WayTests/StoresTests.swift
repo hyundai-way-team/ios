@@ -1,6 +1,7 @@
 import XCTest
 @testable import Way
 import WayCarScreens
+import WayData
 import WayDomain
 
 @MainActor
@@ -41,5 +42,14 @@ final class StoresTests: XCTestCase {
     XCTAssertNil(store.vehicle)
     store.save(MyVehicle(description: "검은색 쏘나타", plateNumber: "34나 5678", driverName: "박운전"))
     XCTAssertEqual("34나 5678", VehicleProfileStore(defaults: defaults).vehicle?.plateNumber)
+  }
+
+  func testNavigationApp_startsWithMaps_andSurvivesRestart() {
+    let store = NavigationAppStore(defaults: defaults)
+    XCTAssertEqual(.appleMaps, store.app)
+    store.select(.tmap)
+    XCTAssertEqual(.tmap, store.app)
+    XCTAssertEqual(.tmap, NavigationAppStore(defaults: defaults).app)
+    XCTAssertEqual(["지도", "TMAP"], NavigationApp.allCases.map(\.title))
   }
 }

@@ -6,6 +6,13 @@
 	<string>$(WAY_SERVER_URL)</string>
 	<key>WAYDemoMode</key>
 	<string>$(WAY_DEMO_MODE)</string>
+	<key>TMAPAppKey</key>
+	<string>$(TMAP_APP_KEY)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tmap</string>
+		<string>tmapku</string>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>픽업 위치까지 남은 거리와 도착 시간을 계산하고, 동승자가 차가 오는 모습을 볼 수 있게 위치를 써요.</string>
 	<key>UIBackgroundModes</key>

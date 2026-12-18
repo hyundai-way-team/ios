@@ -4,14 +4,16 @@ struct AppConfig: Equatable {
   static let defaultServerURL = URL(string: "https://way.posktop.duckdns.org")!
   static let serverKey = "WAYServerURL"
   static let demoKey = "WAYDemoMode"
+  static let tmapKey = "TMAPAppKey"
 
   let serverURL: URL
   let demoMode: Bool
+  var tmapAppKey: String? = nil
 
   static func load(info: [String: Any]? = Bundle.main.infoDictionary, arguments: UserDefaults = .standard) -> AppConfig {
     let server = text(arguments.object(forKey: serverKey)) ?? text(info?[serverKey])
     let demo = flag(arguments.object(forKey: demoKey)) ?? flag(info?[demoKey]) ?? false
-    return AppConfig(serverURL: server.flatMap(validURL) ?? defaultServerURL, demoMode: demo)
+    return AppConfig(serverURL: server.flatMap(validURL) ?? defaultServerURL, demoMode: demo, tmapAppKey: text(info?[tmapKey]))
   }
 
   private static func text(_ value: Any?) -> String? {

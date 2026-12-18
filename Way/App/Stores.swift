@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import WayCarScreens
+import WayData
 import WayDomain
 
 @MainActor
@@ -44,5 +45,24 @@ final class VehicleProfileStore {
   func save(_ vehicle: MyVehicle) {
     self.vehicle = vehicle
     if let data = try? JSONEncoder().encode(vehicle) { defaults.set(data, forKey: Self.key) }
+  }
+}
+
+@MainActor
+@Observable
+final class NavigationAppStore {
+  static let key = "way.navigationApp"
+
+  private(set) var app: NavigationApp
+  @ObservationIgnored private let defaults: UserDefaults
+
+  init(defaults: UserDefaults) {
+    self.defaults = defaults
+    app = defaults.string(forKey: Self.key).flatMap(NavigationApp.init(rawValue:)) ?? .appleMaps
+  }
+
+  func select(_ app: NavigationApp) {
+    self.app = app
+    defaults.set(app.rawValue, forKey: Self.key)
   }
 }

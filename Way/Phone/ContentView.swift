@@ -25,6 +25,7 @@ struct ContentView: View {
           )
         }
         PreparedSection(candidate: model.prepared.candidate, prepare: { preparing = true }, clear: { model.prepared.save(nil) })
+        NavigationAppSection(store: model.navigationApps, tmapInstalled: { model.handoff.tmapInstalled })
         PermissionsSection(location: model.location)
         Section("내 차") {
           NavigationLink {

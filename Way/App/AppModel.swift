@@ -20,6 +20,7 @@ final class AppModel {
   let composer: MessageComposer
   let prepared: PreparedPickupStore
   let vehicleStore: VehicleProfileStore
+  let navigationApps: NavigationAppStore
   let places: any PlaceRepository
   let coordinator: PickupCoordinator
   let checkPoint: CheckPickupPointUseCase
@@ -38,7 +39,9 @@ final class AppModel {
     self.config = config
     self.clock = clock
     location = CoreLocationSource()
-    handoff = MapsHandoff()
+    let navigationApps = NavigationAppStore(defaults: defaults)
+    self.navigationApps = navigationApps
+    handoff = MapsHandoff(app: { navigationApps.app }, tmapAppKey: config.tmapAppKey)
     prepared = PreparedPickupStore(defaults: defaults)
     vehicleStore = VehicleProfileStore(defaults: defaults)
     composer = MessageComposer(messenger: messenger)
@@ -54,9 +57,10 @@ final class AppModel {
       navigator = SimulatedNavigator(clock: clock)
       places = ApiPlaceRepository(api: demo)
     } else {
-      api = WayApiClient(serverURL: config.serverURL)
+      let client = WayApiClient(serverURL: config.serverURL)
+      api = client
       updates = PassengerSocket(serverURL: config.serverURL, transport: URLSessionWebSocketTransport(), clock: clock)
-      navigator = PhoneNavigator(location: location, handoff: handoff, clock: clock)
+      navigator = PhoneNavigator(location: location, handoff: handoff, estimator: ServerRouteEstimator(api: client), clock: clock)
       places = MapKitPlaceRepository(location: location)
     }
     let demoMode = config.demoMode
@@ -74,6 +78,11 @@ final class AppModel {
     checkPoint = CheckPickupPointUseCase(places: places, restrictions: WayStopRestrictionRepository(api: api), navigator: navigator, clock: clock)
     let vehicleStore = self.vehicleStore
     let preparedStore = prepared
+    let carHandoff = handoff
+    var directions: (@MainActor (LatLng, String) -> URL)?
+    if !demoMode {
+      directions = { @MainActor location, name in carHandoff.carDirections(to: location, name: name) }
+    }
     carSession = CarSession(
       coordinator: coordinator,
       history: history,
@@ -82,7 +91,7 @@ final class AppModel {
       prepared: { preparedStore.candidate },
       demo: demoMode ? Self.demoCandidate : nil,
       vehicleReady: { demoMode || vehicleStore.vehicle != nil },
-      directions: demoMode ? nil : MapsLinks.directions(to:),
+      directions: directions,
       clock: clock
     )
   }

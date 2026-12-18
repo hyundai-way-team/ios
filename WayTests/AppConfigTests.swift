@@ -44,9 +44,20 @@ final class AppConfigTests: XCTestCase {
     XCTAssertEqual(AppConfig.defaultServerURL, noScheme.serverURL)
   }
 
+  func testTmapKey_comesOnlyFromInfoPlist_andEmptyMeansNone() {
+    XCTAssertNil(AppConfig.load(info: [:], arguments: arguments).tmapAppKey)
+    XCTAssertNil(AppConfig.load(info: ["TMAPAppKey": ""], arguments: arguments).tmapAppKey)
+    XCTAssertNil(AppConfig.load(info: ["TMAPAppKey": "$(TMAP_APP_KEY)"], arguments: arguments).tmapAppKey)
+    XCTAssertEqual("test-key", AppConfig.load(info: ["TMAPAppKey": " test-key "], arguments: arguments).tmapAppKey)
+    arguments.set("other-key", forKey: "TMAPAppKey")
+    XCTAssertEqual("test-key", AppConfig.load(info: ["TMAPAppKey": "test-key"], arguments: arguments).tmapAppKey)
+  }
+
   func testBuiltApp_readsServerFromXcconfig() {
     let info = Bundle.main.infoDictionary
     XCTAssertEqual("https://way.posktop.duckdns.org", info?["WAYServerURL"] as? String)
     XCTAssertNotNil(info?["UIApplicationSceneManifest"])
+    XCTAssertEqual(["tmap", "tmapku"], info?["LSApplicationQueriesSchemes"] as? [String])
+    XCTAssertNotNil(info?["TMAPAppKey"] as? String, "키가 없으면 빈 글자로 들어가요")
   }
 }
