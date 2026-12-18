@@ -1,0 +1,4 @@
+WAY_SERVER_URL = https:/$()/way.posktop.duckdns.org
+WAY_DEMO_MODE = NO
+
+#include? "Local.xcconfig"

@@ -1,0 +1,180 @@
+import MapKit
+import SwiftUI
+import WayCarScreens
+import WayData
+import WayDomain
+
+struct PreparePickupView: View {
+  let model: AppModel
+  let done: () -> Void
+
+  @State private var passenger: Contact?
+  @State private var place: Place?
+  @State private var pickupPoint: LatLng?
+  @State private var destination: Place?
+  @State private var check: CheckResult = .idle
+  @State private var camera: MapCameraPosition = .automatic
+  @State private var contactPicker = ContactPicker()
+
+  enum CheckResult {
+    case idle
+    case checking
+    case checked(PickupPointCheck)
+    case failed(String)
+  }
+
+  init(model: AppModel, initial: PickupCandidate?, done: @escaping () -> Void) {
+    self.model = model
+    self.done = done
+    _passenger = State(initialValue: initial?.passenger)
+    _place = State(initialValue: initial?.place)
+    _pickupPoint = State(initialValue: initial?.pickupPoint)
+    _destination = State(initialValue: initial?.destination)
+    if let point = initial?.pickupPoint { _camera = State(initialValue: Self.camera(at: point)) }
+  }
+
+  var body: some View {
+    Form {
+      Section("동승자") {
+        if let passenger {
+          LabeledContent(passenger.name, value: PhoneNumbers.display(passenger.phone))
+        }
+        Button(passenger == nil ? "연락처에서 고르기" : "다른 사람 고르기", systemImage: "person.crop.circle") {
+          contactPicker.present { passenger = $0 }
+        }
+        if model.config.demoMode {
+          Menu("데모 연락처") {
+            ForEach(FakeWorld.contacts, id: \.id) { contact in
+              Button(contact.name) { passenger = contact }
+            }
+          }
+        }
+      }
+
+      Section {
+        NavigationLink {
+          PlaceSearchView(title: "픽업 장소", places: model.places) { picked in
+            place = picked
+            movePin(to: picked.location)
+          }
+        } label: {
+          LabeledContent("장소", value: place?.name ?? "고르기")
+        }
+        if let pickupPoint {
+          MapReader { proxy in
+            Map(position: $camera) {
+              Marker("픽업 위치", coordinate: pickupPoint.coordinate)
+            }
+            .onTapGesture { screen in
+              if let tapped = proxy.convert(screen, from: .local) {
+                movePin(to: LatLng(tapped.latitude, tapped.longitude), recenter: false)
+              }
+            }
+          }
+          .frame(height: 220)
+          .listRowInsets(EdgeInsets())
+        }
+        CheckRow(check: check)
+      } header: {
+        Text("픽업 위치")
+      } footer: {
+        if pickupPoint != nil {
+          Text("지도를 눌러 차를 세울 곳을 옮길 수 있어요. 도착 시각의 정차 금지 구역은 차에서 출발할 때 한 번 더 확인해요.")
+        }
+      }
+
+      Section("목적지 (선택)") {
+        NavigationLink {
+          PlaceSearchView(title: "목적지", places: model.places) { destination = $0 }
+        } label: {
+          LabeledContent("목적지", value: destination?.name ?? "없음")
+        }
+        if destination != nil {
+          Button("목적지 지우기", role: .destructive) { destination = nil }
+        }
+      }
+
+      Section {
+        Button("준비한 픽업으로 저장") {
+          guard let candidate else { return }
+          model.prepared.save(candidate)
+          done()
+        }
+        .disabled(candidate == nil)
+      }
+    }
+    .navigationTitle("픽업 준비")
+    .task(id: pickupPoint) { await runCheck() }
+  }
+
+  private var candidate: PickupCandidate? {
+    guard let passenger, let pickupPoint else { return nil }
+    return PickupCandidate(passenger: passenger, place: place, pickupPoint: pickupPoint, destination: destination)
+  }
+
+  private func movePin(to point: LatLng, recenter: Bool = true) {
+    pickupPoint = point
+    if recenter { camera = Self.camera(at: point) }
+  }
+
+  private func runCheck() async {
+    guard let pickupPoint else {
+      check = .idle
+      return
+    }
+    check = .checking
+    do {
+      let result = try await model.checkPoint(pickupPoint, place: place)
+      guard !Task.isCancelled else { return }
+      check = .checked(result)
+    } catch {
+      guard !Task.isCancelled else { return }
+      check = .failed(error.localizedDescription)
+    }
+  }
+
+  private static func camera(at point: LatLng) -> MapCameraPosition {
+    .region(MKCoordinateRegion(center: point.coordinate, latitudinalMeters: 400, longitudinalMeters: 400))
+  }
+}
+
+private struct CheckRow: View {
+  let check: PreparePickupView.CheckResult
+
+  var body: some View {
+    switch check {
+    case .idle:
+      EmptyView()
+    case .checking:
+      HStack {
+        ProgressView()
+        Text("도착 시간과 정차 가능 여부를 보고 있어요").font(.footnote)
+      }
+    case .checked(let result):
+      VStack(alignment: .leading, spacing: 4) {
+        Text(result.point.description.title)
+        Text("지금 출발하면 약 \(CarScreens.minutes(result.route.durationSeconds))분 · \(TimeText.hhmm(result.arrivalAtMillis)) 도착")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+        switch result.restriction {
+        case .notFound:
+          Label("도착 시각에 정차할 수 있어요", systemImage: "checkmark.circle")
+            .font(.footnote)
+            .foregroundStyle(.green)
+        case .noStopping(let zone):
+          Label("\(zone.name) 정차 금지 · \(zone.rule). 핀을 조금 옮겨 주세요.", systemImage: "exclamationmark.triangle")
+            .font(.footnote)
+            .foregroundStyle(.orange)
+        }
+      }
+    case .failed(let message):
+      Label(message, systemImage: "wifi.exclamationmark")
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+    }
+  }
+}
+
+extension LatLng {
+  var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}
