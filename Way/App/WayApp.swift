@@ -8,6 +8,7 @@ struct WayApp: App {
   var body: some Scene {
     WindowGroup {
       ContentView(model: AppModel.shared)
+        .handlesPassengerLinks()
     }
   }
 }

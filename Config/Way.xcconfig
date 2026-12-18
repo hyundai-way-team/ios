@@ -1,5 +1,6 @@
 WAY_SERVER_URL = https:/$()/way.posktop.duckdns.org
 WAY_DEMO_MODE = NO
+WAY_LINK_DOMAIN = way.posktop.duckdns.org
 TMAP_APP_KEY =
 
 #include? "Local.xcconfig"

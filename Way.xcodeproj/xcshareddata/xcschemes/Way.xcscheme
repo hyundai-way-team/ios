@@ -69,6 +69,16 @@
                ReferencedContainer = "container:WayKit">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "WayPassengerTests"
+               BuildableName = "WayPassengerTests"
+               BlueprintName = "WayPassengerTests"
+               ReferencedContainer = "container:WayKit">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

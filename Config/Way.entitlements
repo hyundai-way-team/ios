@@ -4,5 +4,10 @@
 <dict>
 	<key>com.apple.developer.carplay-driving-task</key>
 	<true/>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:$(WAY_LINK_DOMAIN)</string>
+		<string>appclips:$(WAY_LINK_DOMAIN)</string>
+	</array>
 </dict>
 </plist>
