@@ -1,5 +1,8 @@
 import CarPlay
+import OSLog
 import WayCarScreens
+
+private let carLog = Logger(subsystem: "com.kscho.way.ios", category: "carplay")
 
 @MainActor
 final class CarTemplateHost: NSObject, CarScreenHost, CPInterfaceControllerDelegate {
@@ -9,6 +12,8 @@ final class CarTemplateHost: NSObject, CarScreenHost, CPInterfaceControllerDeleg
   private let root = CPListTemplate(title: "WAY 픽업", sections: [])
   private var info: CPInformationTemplate?
   private var alert: CPAlertTemplate?
+  private var lastMove: Task<Void, Never>?
+  private var moving = 0
 
   init(controller: CPInterfaceController, scene: CPTemplateApplicationScene, session: CarSession) {
     self.controller = controller
@@ -16,7 +21,9 @@ final class CarTemplateHost: NSObject, CarScreenHost, CPInterfaceControllerDeleg
     self.session = session
     super.init()
     controller.delegate = self
-    controller.setRootTemplate(root, animated: false, completion: nil)
+    controller.setRootTemplate(root, animated: false) { @Sendable _, error in
+      if let error { carLog.error("첫 화면 실패: \(error.localizedDescription, privacy: .public)") }
+    }
   }
 
   func start() {
@@ -32,7 +39,10 @@ final class CarTemplateHost: NSObject, CarScreenHost, CPInterfaceControllerDeleg
   func pushInfo(_ content: CarInfoContent) {
     let template = CarTemplates.information(content) { [weak self] action in self?.perform(action) }
     info = template
-    controller.pushTemplate(template, animated: true, completion: nil)
+    move("정보 화면 올리기") { [controller] in
+      if controller.templates.count > 1 { _ = try await controller.popToRootTemplate(animated: false) }
+      _ = try await controller.pushTemplate(template, animated: true)
+    }
   }
 
   func updateInfo(_ content: CarInfoContent) {
@@ -41,25 +51,31 @@ final class CarTemplateHost: NSObject, CarScreenHost, CPInterfaceControllerDeleg
   }
 
   func showPickup(_ content: CarInfoContent) {
-    if controller.templates.count > 1 { controller.popToRootTemplate(animated: false, completion: nil) }
     pushInfo(content)
   }
 
   func popToHome() {
     info = nil
-    controller.popToRootTemplate(animated: true, completion: nil)
+    move("첫 화면으로 내리기") { [controller] in
+      guard controller.templates.count > 1 else { return }
+      _ = try await controller.popToRootTemplate(animated: true)
+    }
   }
 
   func presentAlert(_ content: CarAlertContent) {
     let template = CarTemplates.alert(content) { [weak self] action in self?.perform(action) }
     alert = template
-    controller.presentTemplate(template, animated: true, completion: nil)
+    move("알림 띄우기") { [controller] in
+      _ = try await controller.presentTemplate(template, animated: true)
+    }
   }
 
   func dismissAlert() {
     guard alert != nil else { return }
     alert = nil
-    controller.dismissTemplate(animated: true, completion: nil)
+    move("알림 닫기") { [controller] in
+      _ = try await controller.dismissTemplate(animated: true)
+    }
   }
 
   func open(_ url: URL) {
@@ -67,16 +83,35 @@ final class CarTemplateHost: NSObject, CarScreenHost, CPInterfaceControllerDeleg
   }
 
   func templateDidAppear(_ aTemplate: CPTemplate, animated: Bool) {
-    guard aTemplate === root, controller.topTemplate === root, info != nil else { return }
+    guard aTemplate === root, moving == 0, info != nil, controller.topTemplate === root else { return }
     info = nil
     session.didReturnHome()
   }
 
   private func select(_ id: String) {
+    guard moving == 0, controller.templates.count == 1 else { return }
+    if session.screen != .home {
+      info = nil
+      session.didReturnHome()
+    }
     Task { await session.select(id) }
   }
 
   private func perform(_ action: CarAction) {
     Task { await session.perform(action) }
+  }
+
+  private func move(_ what: String, _ change: @escaping @MainActor () async throws -> Void) {
+    let previous = lastMove
+    moving += 1
+    lastMove = Task { [weak self] in
+      await previous?.value
+      do {
+        try await change()
+      } catch {
+        carLog.error("\(what, privacy: .public) 실패: \(error.localizedDescription, privacy: .public)")
+      }
+      self?.moving -= 1
+    }
   }
 }
