@@ -136,7 +136,7 @@ public enum CarScreens {
   public static func cancelAlert(_ s: PickupState) -> CarAlertContent {
     CarAlertContent(
       title: "\(s.plan.passenger.callName) 님 픽업을 취소할까요?",
-      buttons: [CarButton("취소하기", .confirmCancel, style: .cancel), CarButton("계속하기", .keepPickup)]
+      buttons: [CarButton("취소하기", .confirmCancel, style: .destructive), CarButton("계속하기", .keepPickup, style: .cancel)]
     )
   }
 

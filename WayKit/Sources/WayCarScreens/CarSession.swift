@@ -68,6 +68,7 @@ public final class CarSession {
   public func attach(_ host: any CarScreenHost) async {
     self.host = host
     screen = .home
+    home = nil
     stateSubscription?.cancel()
     stateSubscription = coordinator.stateChanges.subscribe { [weak self] state in self?.stateChanged(state) }
     await reloadHome()

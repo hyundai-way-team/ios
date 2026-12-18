@@ -308,6 +308,7 @@ final class CarSessionTests: XCTestCase {
     session.detach()
     let again = RecordingHost()
     await session.attach(again)
+    XCTAssertEqual("active", again.lastHome?.items.first?.id, "새로 붙은 차 화면에도 첫 화면 목록을 그려야 해요")
     XCTAssertEqual(.pickup, session.screen)
     guard case .pickup = again.calls.last else { return XCTFail("픽업 화면이어야 해요") }
   }

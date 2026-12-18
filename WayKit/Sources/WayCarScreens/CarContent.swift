@@ -18,6 +18,7 @@ public enum CarButtonStyle: Hashable, Sendable {
   case normal
   case confirm
   case cancel
+  case destructive
 }
 
 public struct CarButton: Hashable, Sendable {
