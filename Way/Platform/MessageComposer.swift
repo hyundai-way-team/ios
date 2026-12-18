@@ -7,21 +7,28 @@ import WayData
 final class MessageComposer: NSObject, MessagePresenter, MFMessageComposeViewControllerDelegate {
   nonisolated static let kindKey = "way.kind"
   nonisolated static let departureKind = "departure"
+  static let departureNotificationId = "way.departure"
 
   private let messenger: PhoneMessenger
-  private let isActive: @MainActor () -> Bool
+  private let phoneTop: @MainActor () -> UIViewController?
+  private let post: @MainActor (UNNotificationRequest) -> Void
   private var openWhenActive = false
 
-  init(messenger: PhoneMessenger, isActive: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }) {
+  init(
+    messenger: PhoneMessenger,
+    phoneTop: @escaping @MainActor () -> UIViewController? = { UIApplication.shared.phoneTopViewController },
+    post: @escaping @MainActor (UNNotificationRequest) -> Void = { UNUserNotificationCenter.current().add($0) }
+  ) {
     self.messenger = messenger
-    self.isActive = isActive
+    self.phoneTop = phoneTop
+    self.post = post
     super.init()
-    NotificationCenter.default.addObserver(self, selector: #selector(didBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(sceneDidActivate(_:)), name: UIScene.didActivateNotification, object: nil)
   }
 
   func present(_ text: OutgoingText) {
-    if isActive() {
-      presentComposer(text)
+    if let top = phoneTop() {
+      presentComposer(text, on: top)
     } else {
       notify(text)
     }
@@ -29,15 +36,19 @@ final class MessageComposer: NSObject, MessagePresenter, MFMessageComposeViewCon
 
   func notificationOpened(kind: String?) {
     guard kind == Self.departureKind else { return }
-    if isActive() {
-      presentPending()
+    if let top = phoneTop() {
+      presentPending(on: top)
     } else {
       openWhenActive = true
     }
   }
 
   func presentComposer(_ text: OutgoingText) {
-    guard let top = UIApplication.shared.topViewController else { return }
+    guard let top = phoneTop() else { return }
+    presentComposer(text, on: top)
+  }
+
+  private func presentComposer(_ text: OutgoingText, on top: UIViewController) {
     if MFMessageComposeViewController.canSendText() {
       let composer = MFMessageComposeViewController()
       composer.recipients = [String(text.passenger.phone.filter(\.isNumber))]
@@ -61,14 +72,14 @@ final class MessageComposer: NSObject, MessagePresenter, MFMessageComposeViewCon
     }
   }
 
-  @objc private func didBecomeActive() {
-    guard openWhenActive else { return }
+  @objc private func sceneDidActivate(_ notification: Notification) {
+    guard openWhenActive, notification.object is UIWindowScene, let top = phoneTop() else { return }
     openWhenActive = false
-    presentPending()
+    presentPending(on: top)
   }
 
-  private func presentPending() {
-    if let text = messenger.pendingDeparture.value { presentComposer(text) }
+  private func presentPending(on top: UIViewController) {
+    if let text = messenger.pendingDeparture.value { presentComposer(text, on: top) }
   }
 
   private func notify(_ text: OutgoingText) {
@@ -77,15 +88,14 @@ final class MessageComposer: NSObject, MessagePresenter, MFMessageComposeViewCon
     content.body = "\(text.passenger.callName) 님에게 실시간 위치 링크를 보내려면 눌러 주세요."
     content.sound = .default
     content.userInfo = [Self.kindKey: Self.departureKind]
-    let request = UNNotificationRequest(identifier: "way.departure", content: content, trigger: nil)
-    UNUserNotificationCenter.current().add(request)
+    post(UNNotificationRequest(identifier: Self.departureNotificationId, content: content, trigger: nil))
   }
 }
 
 extension UIApplication {
-  var topViewController: UIViewController? {
-    let scenes = connectedScenes.compactMap { $0 as? UIWindowScene }
-    let window = scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? scenes.first?.windows.first
+  var phoneTopViewController: UIViewController? {
+    let scene = connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+    let window = scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first
     var top = window?.rootViewController
     while let presented = top?.presentedViewController { top = presented }
     return top
