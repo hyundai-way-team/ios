@@ -1,0 +1,30 @@
+{
+    "phase": "EN_ROUTE",
+    "serverNow": 1794184200000,
+    "driverName": "김도윤",
+    "driverCallName": "도윤",
+    "passengerCallName": "서연",
+    "vehicle": {
+        "description": "흰색 아반떼",
+        "plateNumber": "12가 3456"
+    },
+    "pickup": {
+        "location": {
+            "lat": 37.5567,
+            "lng": 126.942
+        },
+        "title": "신촌 XX 빌라 골목 입구 앞",
+        "detail": "신촌로 · 도로 북쪽(빌라 쪽) 인도"
+    },
+    "arrivalAt": 1794185400000,
+    "car": null,
+    "etaChange": null,
+    "timer": null,
+    "linkOpened": false,
+    "sharing": "NOT_YET",
+    "me": null,
+    "late": false,
+    "walk": null,
+    "walkFailed": false,
+    "carRoute": null
+}
