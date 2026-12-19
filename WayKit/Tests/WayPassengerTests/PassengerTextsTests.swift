@@ -4,8 +4,8 @@ import XCTest
 
 final class PassengerTextsTests: XCTestCase {
   func testAlerts_matchWebPushWording() {
-    XCTAssertEqual(PassengerTexts.Alert(title: "곧 도착해요", body: "약 5분 뒤 픽업 위치에 도착해요. 지금 나와서 기다려 주세요."), PassengerTexts.arrivingSoonAlert())
-    XCTAssertEqual(PassengerTexts.Alert(title: "차량이 픽업 위치에 도착했어요", body: "1분 30초 안에 탑승해 주세요."), PassengerTexts.arrivedAlert(waitSeconds: 90))
+    XCTAssertEqual(PassengerTexts.Alert(phase: .arrivingSoon, title: "곧 도착해요", body: "약 5분 뒤 픽업 위치에 도착해요. 지금 나와서 기다려 주세요."), PassengerTexts.arrivingSoonAlert())
+    XCTAssertEqual(PassengerTexts.Alert(phase: .arrived, title: "차량이 픽업 위치에 도착했어요", body: "1분 30초 안에 탑승해 주세요."), PassengerTexts.arrivedAlert(waitSeconds: 90))
   }
 
   func testAlertForView_onlyArrivingSoonAndArrived() throws {

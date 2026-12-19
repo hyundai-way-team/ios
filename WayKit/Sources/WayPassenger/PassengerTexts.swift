@@ -3,10 +3,12 @@ import WayDomain
 
 public enum PassengerTexts {
   public struct Alert: Hashable, Sendable {
+    public let phase: PassengerView.Phase
     public let title: String
     public let body: String
 
-    public init(title: String, body: String) {
+    public init(phase: PassengerView.Phase, title: String, body: String) {
+      self.phase = phase
       self.title = title
       self.body = body
     }
@@ -23,11 +25,11 @@ public enum PassengerTexts {
   }
 
   public static func arrivingSoonAlert() -> Alert {
-    Alert(title: "곧 도착해요", body: "약 5분 뒤 픽업 위치에 도착해요. 지금 나와서 기다려 주세요.")
+    Alert(phase: .arrivingSoon, title: "곧 도착해요", body: "약 5분 뒤 픽업 위치에 도착해요. 지금 나와서 기다려 주세요.")
   }
 
   public static func arrivedAlert(waitSeconds: Int) -> Alert {
-    Alert(title: "차량이 픽업 위치에 도착했어요", body: "\(waitText(waitSeconds)) 안에 탑승해 주세요.")
+    Alert(phase: .arrived, title: "차량이 픽업 위치에 도착했어요", body: "\(waitText(waitSeconds)) 안에 탑승해 주세요.")
   }
 
   public static func alert(for view: PassengerView) -> Alert? {

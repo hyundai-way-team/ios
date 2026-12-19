@@ -24,6 +24,7 @@ public struct PassengerScreen: View {
       }
     }
     .onAppear {
+      if session == nil { notifier.reset() }
       let session = session ?? PassengerSession(client: PassengerClient(link: link), alerts: notifier)
       self.session = session
       if scenePhase == .active { session.start() }

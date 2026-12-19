@@ -68,6 +68,22 @@ public final class PassengerClient {
     return (200..<300).contains(http.statusCode)
   }
 
+  @discardableResult
+  public func registerPush(_ token: PushToken) async -> PushRegistrationResult {
+    var request = URLRequest(url: apiURL.appendingPathComponent("apns"))
+    request.httpMethod = "POST"
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    request.httpBody = try? encoder.encode(PushRegistration(deviceToken: token.hex, environment: token.environment.rawValue))
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    guard let (_, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse else { return .failed }
+    switch http.statusCode {
+    case 200..<300: return .registered
+    case 400, 404, 410: return .refused
+    default: return .failed
+    }
+  }
+
   public func live() -> Feed<PassengerLiveEvent> {
     let url = liveURL
     return Feed { [transport, clock, reconnectDelayMillis, decoder] emit, _ in

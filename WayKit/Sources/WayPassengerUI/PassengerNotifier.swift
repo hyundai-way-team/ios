@@ -5,6 +5,8 @@ import WayPassenger
 public final class PassengerNotifier: PassengerAlerting {
   public static let identifier = "way-pickup"
 
+  private var ledger = PassengerAlertLedger()
+
   public init() {}
 
   public func prepare() async {
@@ -14,10 +16,19 @@ public final class PassengerNotifier: PassengerAlerting {
   }
 
   public func alert(_ alert: PassengerTexts.Alert) {
+    guard ledger.claim(alert.phase) else { return }
     let content = UNMutableNotificationContent()
     content.title = alert.title
     content.body = alert.body
     content.sound = .default
     UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.identifier, content: content, trigger: nil))
+  }
+
+  public func presentsRemote(kind: String?) -> Bool {
+    ledger.claimRemote(kind: kind)
+  }
+
+  public func reset() {
+    ledger.reset()
   }
 }

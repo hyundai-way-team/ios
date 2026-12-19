@@ -47,6 +47,26 @@ final class PassengerClientTests: XCTestCase {
     XCTAssertFalse(expired)
   }
 
+  func testRegisterPush_postsTheDeviceTokenAndEnvironment() async throws {
+    let token = PushToken(deviceToken: Data([0x0a, 0xff, 0x00, 0x7b]), environment: .development)
+    let registered = await client(["POST \(viewPath)/apns": .http(status: 204, body: "")]).registerPush(token)
+    XCTAssertEqual(.registered, registered)
+    let sent = try XCTUnwrap(PassengerStubProtocol.requests.first)
+    XCTAssertEqual("POST", sent.request.httpMethod)
+    XCTAssertEqual("https://way.test/api/p/\(Frames.token)/apns", sent.request.url?.absoluteString)
+    XCTAssertEqual("application/json", sent.request.value(forHTTPHeaderField: "Content-Type"))
+    XCTAssertEqual(#"{"deviceToken":"0aff007b","environment":"development"}"#, sent.body.map { String(decoding: $0, as: UTF8.self) })
+
+    for status in [400, 404, 410] {
+      let refused = await client(["POST \(viewPath)/apns": .http(status: status, body: "")]).registerPush(token)
+      XCTAssertEqual(.refused, refused, "\(status)")
+    }
+    let busy = await client(["POST \(viewPath)/apns": .http(status: 503, body: "")]).registerPush(token)
+    XCTAssertEqual(.failed, busy)
+    let offline = await client(["POST \(viewPath)/apns": .failure(.notConnectedToInternet)]).registerPush(token)
+    XCTAssertEqual(.failed, offline)
+  }
+
   func testLive_endsOnBoardingWithoutReconnecting() async throws {
     let sockets = ScriptedSockets([[try Frames.event(.enRoute), .text("깨진 글"), try Frames.event(.arrived), try Frames.event(.boarded)]])
     var phases: [PassengerView.Phase] = []
