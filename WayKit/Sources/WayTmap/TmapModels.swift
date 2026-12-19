@@ -179,13 +179,17 @@ public enum TmapResponses {
 }
 
 enum TmapParse {
+  static let maxTotalMeters = 5_000_000.0
+  static let maxTotalSeconds = 864_000.0
+
   static func route(_ data: Data) -> TmapRoute? {
     guard let collection = try? JSONDecoder().decode(FeatureCollection.self, from: data) else { return nil }
     let features = collection.features.compactMap(\.value)
     let properties = features.compactMap(\.properties)
     let summary = properties.first { ["S", "SP"].contains($0.pointType) && $0.hasTotals }
       ?? properties.first(where: \.hasTotals)
-    guard let summary, let meters = summary.totalDistance, let seconds = summary.totalTime, meters >= 0, seconds >= 0 else { return nil }
+    guard let summary, let meters = summary.totalDistance, let seconds = summary.totalTime,
+          (0..<maxTotalMeters).contains(meters), (0..<maxTotalSeconds).contains(seconds) else { return nil }
 
     var path: [LatLng] = []
     for feature in features {
@@ -269,9 +273,9 @@ struct LenientNumber: Decodable {
     if c.decodeNil() {
       value = nil
     } else if let number = try? c.decode(Double.self) {
-      value = number
+      value = number.isFinite ? number : nil
     } else if let text = try? c.decode(String.self) {
-      value = Double(text.trimmingCharacters(in: .whitespaces))
+      value = Double(text.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? $0 : nil }
     } else {
       value = nil
     }
@@ -354,7 +358,7 @@ enum Geometry: Decodable {
   }
 
   private static func latLng(_ xy: [LenientNumber]) -> LatLng? {
-    guard xy.count >= 2, let x = xy[0].value, let y = xy[1].value else { return nil }
+    guard xy.count >= 2, let x = xy[0].value, let y = xy[1].value, (-90...90).contains(y), (-180...180).contains(x) else { return nil }
     return LatLng(y, x)
   }
 }

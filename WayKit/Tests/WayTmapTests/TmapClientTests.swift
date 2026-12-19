@@ -205,6 +205,38 @@ final class TmapFixtureTests: XCTestCase {
     XCTAssertEqual([TmapPoi(id: "12345", name: "숫자 좌표", address: "", roadAddress: nil, front: LatLng(37.5, 126.9), center: nil)], TmapResponses.pois(Data(pois.utf8)).value)
   }
 
+  func testRouteTotals_thatAreNotFiniteOrTooLarge_areParseFailures() {
+    for totals in [
+      #""totalDistance":"Infinity","totalTime":300"#,
+      #""totalDistance":1200,"totalTime":"inf""#,
+      #""totalDistance":"1e400","totalTime":300"#,
+      #""totalDistance":"NaN","totalTime":300"#,
+      #""totalDistance":1e19,"totalTime":300"#,
+      #""totalDistance":1200,"totalTime":1e17"#,
+      #""totalDistance":5000000,"totalTime":300"#,
+      #""totalDistance":1200,"totalTime":864000"#,
+    ] {
+      let body = #"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"# + totals + #","pointType":"S"}}]}"#
+      XCTAssertEqual(.unavailable(.parse), TmapResponses.route(Data(body.utf8)), "앱이 죽지 않고 다른 방법으로 넘어가요: \(totals)")
+    }
+    let longest = #"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"totalDistance":"4999999","totalTime":863999,"pointType":"S"}}]}"#
+    XCTAssertEqual(TmapRoute(meters: 4_999_999, seconds: 863_999, path: [], turns: []), TmapResponses.route(Data(longest.utf8)).value)
+  }
+
+  func testCoordinates_thatAreNotFiniteOrOutOfRange_areDropped() throws {
+    let body = #"""
+    {"type":"FeatureCollection","features":[
+      {"type":"Feature","geometry":{"type":"Point","coordinates":[126.9,37.5]},"properties":{"totalDistance":1200,"totalTime":300,"pointType":"S","turnType":200}},
+      {"type":"Feature","geometry":{"type":"LineString","coordinates":[[126.9,37.5],["Infinity","37.5"],[126.91,"nan"],[200.0,37.5],[126.91,37.51]]}},
+      {"type":"Feature","geometry":{"type":"Point","coordinates":["inf",37.51]},"properties":{"turnType":13}},
+      {"type":"Feature","geometry":{"type":"Point","coordinates":[126.91,37.51]},"properties":{"turnType":201}}
+    ]}
+    """#
+    let route = try XCTUnwrap(TmapResponses.route(Data(body.utf8)).value)
+    XCTAssertEqual([LatLng(37.5, 126.9), LatLng(37.51, 126.91)], route.path)
+    XCTAssertEqual([201], route.turns.map(\.turnType))
+  }
+
   func testTurnTypes_mapToTurnKinds() {
     XCTAssertEqual(.straight, TmapTurn.kind(11))
     XCTAssertEqual(.left, TmapTurn.kind(12))

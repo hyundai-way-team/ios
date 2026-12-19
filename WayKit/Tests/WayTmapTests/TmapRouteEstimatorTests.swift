@@ -52,6 +52,8 @@ final class TmapRouteEstimatorTests: XCTestCase {
       try RecordingTransport.fixture("error-429-quota-exceeded", status: 429),
       try RecordingTransport.fixture("error-429-throttled", status: 429),
       .status(200, Data("{".utf8)),
+      RecordingTransport.json(#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"totalDistance":"1200","totalTime":"Infinity","pointType":"S"}}]}"#),
+      RecordingTransport.json(#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"totalDistance":1e19,"totalTime":300,"pointType":"S"}}]}"#),
     ]
     for reply in replies {
       let transport = RecordingTransport([reply])
