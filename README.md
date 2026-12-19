@@ -13,10 +13,11 @@
 | `WayKit` `WayDomain` | Android `:domain`을 Swift로 옮긴 것. 픽업 규칙(`PickupRules`)과 진행(`PickupCoordinator`), 안내 문구, 정차 금지 판단 |
 | `WayKit` `WayData` | URLSession 서버 API, 동승자 상태 WebSocket, 지난 픽업 파일, 휴대폰 위치로 남은 시간을 어림하는 `PhoneNavigator`, 데모용 가짜 서버와 모의 주행 |
 | `WayKit` `WayCarScreens` | 차 화면 흐름(첫 화면 → 확인 → 출발 → 픽업 화면)과 다시 그리기 규칙. CarPlay 없이 테스트합니다 |
+| `WayKit` `WayTmap` | TMAP REST 클라이언트(장소 검색, 주소 찾기, 차·도보 경로), 기기 하루 몫, 메모리 기억, TMAP 장소 검색(`TmapPlaceRepository`). 앱만 링크하고 App Clip은 링크하지 않습니다 |
 | `WayKit` `WayPassenger` · `WayPassengerUI` | 동승자 링크 읽기, 동승자 화면 상태와 실시간 연결, 곧 도착·도착 알림, APNs 등록, SwiftUI 동승자 화면. App Clip과 앱이 함께 씁니다 |
 | `WayClip` | 동승자 App Clip([동승자 App Clip](#동승자-app-clip)) |
 | `Way/CarPlay` | 위 화면 내용을 CarPlay 템플릿(목록·정보·알림)으로 보여 줍니다 |
-| `Way/Phone` · `Way/Platform` | 연락처 고르기, Apple 지도 장소 검색, 픽업 준비, 위치·알림 권한, 문자 작성 화면, 한국어 음성 안내 |
+| `Way/Phone` · `Way/Platform` | 연락처 고르기, 장소 검색(TMAP, 없으면 Apple 지도), 픽업 준비, 위치·알림 권한, 문자 작성 화면, 한국어 음성 안내 |
 
 ## 실행 방법
 
@@ -34,14 +35,18 @@ open Way.xcodeproj
 
 ## TMAP
 
-TMAP 키가 없어도 모든 기능이 돌아갑니다. TMAP 링크는 키 없이 여는 스킴을 씁니다.
+TMAP 키가 없어도 모든 기능이 돌아갑니다. 키가 없으면 장소 검색과 주소는 Apple 지도로 찾고, TMAP 링크는 키 없이 여는 스킴을 씁니다.
 
+- **장소 검색과 주소:** 키가 있으면 장소 검색과 픽업 위치 주소를 TMAP에 먼저 묻습니다. 검색은 두 글자부터 하고, 현재 위치 둘레에서 8곳을 보여 줍니다. 픽업 위치 이름은 건물 이름이 있으면 "<건물> 앞", 없으면 도로명과 건물 번호, 그것도 없으면 지번으로 씁니다. TMAP이 결과를 주지 않으면 전처럼 Apple 지도(MKLocalSearch, CLGeocoder)로 찾습니다. 오늘 몫을 다 썼거나, 연결이 안 되거나, 3.5초 넘게 걸려도 마찬가지입니다. TMAP 장소를 보여 줄 때는 검색 목록 아래와 픽업 지도 오른쪽 아래에 "장소 TMAP"을 적습니다. 데모 모드에서는 TMAP을 부르지 않습니다.
+- **아껴 쓰기:** 기기 한 대가 한국 날짜로 하루에 경로 300번(한꺼번에 30번), 장소 검색 2,000번, 주소 찾기 2,000번까지만 부릅니다. 같은 물음의 답은 메모리에만 잠깐 둡니다(경로 60초, 장소와 주소 10분, 200개까지). 파일로는 남기지 않습니다. TMAP 약관이 받은 자료를 저장 후 24시간 넘게 쓰지 못하게 하기 때문입니다. 401이나 403을 받으면 앱을 다시 켤 때까지 TMAP을 부르지 않습니다. 429 `QUOTA_EXCEEDED`를 받으면 그 기능만 한국 시간 자정까지 쉬고, 429 `THROTTLED`면 2초 쉽니다. 로그에는 키와 좌표를 적지 않습니다.
 - **길 안내 앱 고르기:** 휴대폰 화면의 "길 안내"에서 TMAP과 지도(Apple 지도)를 고릅니다. 처음에는 지도입니다. TMAP을 골랐고 TMAP이 깔려 있으면 CarPlay에서 출발할 때 TMAP 스킴을 차 화면에 엽니다. 없으면 Apple 지도로 엽니다.
 - **남은 시간:** 픽업 위치까지 남은 거리와 시간은 서버 `GET /api/routes/car`에 60초마다 묻고, 그 사이에는 다가간 만큼 줄여서 씁니다. 서버에 닿지 않거나 8초 넘게 기다리면 직선 어림을 씁니다.
 - **링크 두 가지:** 공식 링크 `https://apis.openapi.sk.com/tmap/app/routes`는 앱 키가 필요하고 브라우저를 거쳐 열려서 휴대폰 화면에서만 씁니다. 키가 없거나 CarPlay에서는 `tmap://?rGoName=…&rGoX=<경도>&rGoY=<위도>`를 씁니다. 이 스킴은 공식 문서에 없고 블로그와 커뮤니티에 나오는 방식입니다. 주소는 WayKit의 `TmapLinks`가 만들고, Android 앱과 같은 글자를 만들도록 같은 예시로 시험합니다.
 - **키:** `Config/Secrets.example.xcconfig`를 같은 폴더에 `Secrets.xcconfig`로 복사하고 `TMAP_APP_KEY`를 채웁니다. 키는 커밋하지 않습니다.
+- **흉내 서버:** 실제 키 없이 TMAP 코드를 해 보려면 `python3 tools/tmap/stub_server.py`를 띄웁니다(`http://127.0.0.1:8790`, 표준 라이브러리만 씀). 그리고 `Config/Local.xcconfig`에 `TMAP_APP_KEY = test-key`와 `TMAP_BASE_URL = http:/$()/localhost:8790`을 적고 Debug로 빌드합니다. `Secrets.xcconfig`가 나중에 읽혀서, 거기 키가 있으면 그 키가 흉내 서버로 갑니다. 흉내 서버는 키를 로그에 적지 않습니다. `TMAP_BASE_URL`은 Debug 빌드만 읽고, Release 빌드는 늘 `https://apis.openapi.sk.com`을 씁니다. Info.plist가 이미 `NSAllowsLocalNetworking`으로 로컬 http를 허용해서 따로 바꿀 것은 없습니다. 흉내 서버는 키를 `stub-invalid`, `stub-quota`, `stub-throttled`, `stub-slow`로 주면 403, 429 두 가지, 5초 늦은 답을 흉내 냅니다.
+- **응답 본보기:** `WayKit/Tests/WayTmapTests/Fixtures/tmap`에 있습니다. 실제로 받은 것은 403 하나이고 나머지는 문서를 보고 만들었습니다. 파일마다 출처를 그 폴더의 README에 적었습니다.
 
-iPhone과 CarPlay에서 `tmap://` 스킴이 TMAP 길안내를 여는지는 TMAP 앱이 있는 실제 기기가 있어야 해서 아직 확인하지 못했습니다.
+iPhone과 CarPlay에서 `tmap://` 스킴이 TMAP 길안내를 여는지는 TMAP 앱이 있는 실제 기기가 있어야 해서 아직 확인하지 못했습니다. 실제 키로 TMAP REST를 불러 보지도 않았습니다. 특히 경로 요청 본문은 지금 문서대로 JSON으로 보내는데, 예전 예시는 form이었습니다. 실제 키로 확인한 뒤 바꿔야 하면 `TmapClient.routeBodyEncoding` 한 곳만 바꿉니다.
 
 ## 동승자 App Clip
 
@@ -91,7 +96,15 @@ xcodebuild -project Way.xcodeproj -scheme WayClip -destination 'platform=iOS Sim
 
 처음 것은 맥에서 WayKit만, 두 번째 것은 시뮬레이터에서 앱 테스트와 WayKit 테스트를 함께 돌리고, 세 번째 것은 App Clip을 빌드합니다. GitHub Actions(`.github/workflows/ios.yml`)는 `develop`·`main`으로 가는 PR과 두 브랜치에 push할 때 셋 다 돌립니다.
 
+TMAP 시험(`WayTmapTests`)은 네트워크를 쓰지 않습니다. 흉내 서버를 띄웠을 때만 도는 시험도 있습니다:
+
+```bash
+python3 tools/tmap/stub_server.py &
+(cd WayKit && TMAP_STUB_URL=http://127.0.0.1:8790 swift test --filter TmapStubServerTests)
+```
+
 ## 데이터
 
-- 지도와 장소 검색: Apple 지도(MapKit)
+- 지도: Apple 지도(MapKit)
+- 장소 검색과 주소: TMAP 키가 있으면 TMAP, 없거나 TMAP이 답하지 않으면 Apple 지도
 - 데모 모드의 시연 경로와 장소(`WayKit/Sources/WayData/Demo/FakeWorld.swift`)는 Android 앱의 시연 데이터와 같습니다.
