@@ -62,10 +62,10 @@ iPhone과 CarPlay에서 `tmap://` 스킴이 TMAP 길안내를 여는지는 TMAP 
 
 픽업 준비 화면의 지도는 TMAP 지도 SDK(iOS VSM, 3.9에서 확인)를 넣고 빌드하면 TMAP 지도로 그립니다. SDK는 git에 올리지 않습니다. 받은 zip 안에 다시 배포해도 된다는 조건이 없고(`doc/readme.txt`는 온라인 안내서 링크뿐입니다), 그래서 개발자마다 직접 받아 넣습니다. SDK를 넣지 않은 빌드(GitHub Actions, SDK가 없는 개발자)는 전과 똑같이 빌드되고 Apple 지도를 씁니다.
 
-1. TMAP API 사이트(tmapapi.tmapmobility.com)의 iOS SDK(VSM) 안내에서 `[iOS_VSM]TmapSDK_3.9.zip`을 내려받습니다.
+1. TMAP API 사이트의 iOS SDK(VSM) 안내에서 SDK zip을 내려받습니다. 아래 예의 파일 이름은 받은 이름으로 바꿉니다.
 2. 저장소 맨 위에서 설치 스크립트를 돌립니다.
    ```bash
-   tools/tmap/install_map_sdk.sh ~/Downloads/'[iOS_VSM]TmapSDK_3.9.zip'
+   tools/tmap/install_map_sdk.sh ~/Downloads/TmapSDK.zip
    ```
    zip에서 `배포(디바이스)/TMapSDK.framework`와 `개발(시뮬레이터)/TMapSDK.framework`를 묶어 `TMapSDK.xcframework`를 만들고, `VSMSDK.xcframework`를 복사해 git에 올라가지 않는 `WayKit/Vendor/TmapSDK`에 둡니다. 샘플과 문서는 꺼내지 않고 zip 안의 것은 아무것도 실행하지 않습니다. zip의 한글 폴더 이름은 UTF-8과 CP949를 모두 읽습니다.
 3. Xcode를 열어 둔 채였다면 File > Packages > Reset Package Caches를 한 번 누릅니다. `WayKit/Package.swift`는 이 폴더가 있을 때만 SDK를 바이너리 타깃으로 붙이는데, SwiftPM이 Package.swift를 읽은 결과를 파일 내용만 보고 `~/Library/Caches/org.swift.swiftpm/manifests`에 기억하기 때문입니다. 새 DerivedData로 빌드해도 이 기억은 남습니다. 스크립트가 이 저장소의 `WayKit/Package.swift`로 기억한 결과는 지워 두므로 `xcodebuild`와 `swift`는 바로 새 상태를 봅니다. SDK가 있으면 `WAY_TMAP_MAP_SDK`를 정의해서, 같은 DerivedData에서도 `WayTmapMap`을 다시 컴파일합니다.
