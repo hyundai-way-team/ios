@@ -39,18 +39,18 @@ final class AppModelTests: XCTestCase {
   func testRealMode_searchesPlacesWithTmapOnlyWhenThereIsAKey() {
     let noKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false), defaults: defaults, historyFile: historyFile)
     XCTAssertTrue(noKey.places is MapKitPlaceRepository)
-    XCTAssertFalse(noKey.showsTmapAttribution)
+    XCTAssertFalse(noKey.asksTmapForPlaces)
 
     let blank = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false, tmapAppKey: " "), defaults: defaults, historyFile: historyFile)
     XCTAssertTrue(blank.places is MapKitPlaceRepository)
 
     let withKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
     XCTAssertTrue(withKey.places is TmapPlaceRepository)
-    XCTAssertTrue(withKey.showsTmapAttribution)
+    XCTAssertTrue(withKey.asksTmapForPlaces)
 
     let demo = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: true, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
     XCTAssertTrue(demo.places is ApiPlaceRepository, "데모 모드는 키가 있어도 앱 안 가짜 서버를 써요")
-    XCTAssertFalse(demo.showsTmapAttribution)
+    XCTAssertFalse(demo.asksTmapForPlaces)
   }
 
   func testRealMode_asksTmapForRoutesOnlyWhenThereIsAKey() {
@@ -71,19 +71,25 @@ final class AppModelTests: XCTestCase {
     XCTAssertFalse(demo.usesTmapRoutes)
   }
 
-  func testPickupMapAttribution_namesTmapOnlyForTmapData() {
+  func testPickupMapAttribution_namesOnlyTheTmapDataOnScreen() {
     let line = [LatLng(37.5572, 126.9587), LatLng(37.5570, 126.9500), LatLng(37.5567, 126.942)]
+    let tmapPlace = Place(id: "tmap:187420", name: "현대백화점 신촌점", address: "서울특별시 서대문구 신촌로 83", location: LatLng(37.556, 126.9359))
+    let applePlace = Place(id: "mk:37.556,126.9359", name: "현대백화점 신촌점", address: "서울특별시 서대문구 신촌로 83", location: LatLng(37.556, 126.9359))
+    let applePoint = PickupPoint(location: LatLng(37.5567, 126.942), description: LocationDescription(title: "신촌로 앞", detail: "신촌로 · 노고산동 · 서울특별시"), distanceFromPlaceMeters: nil)
 
     let noKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false), defaults: defaults, historyFile: historyFile)
-    XCTAssertNil(noKey.tmapAttribution(routeLine: nil))
-    XCTAssertNil(noKey.tmapAttribution(routeLine: line))
+    XCTAssertNil(noKey.tmapAttribution(place: nil, point: nil, routeLine: nil))
+    XCTAssertNil(noKey.tmapAttribution(place: applePlace, point: applePoint, routeLine: line))
 
     let withKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
-    XCTAssertEqual("장소 TMAP", withKey.tmapAttribution(routeLine: nil), "TMAP 이 길을 주지 못했으면 장소만 적어요")
-    XCTAssertEqual("경로·장소 TMAP", withKey.tmapAttribution(routeLine: line))
+    XCTAssertNil(withKey.tmapAttribution(place: nil, point: nil, routeLine: nil), "키만 있고 화면에 TMAP 자료가 없으면 적지 않아요")
+    XCTAssertNil(withKey.tmapAttribution(place: applePlace, point: applePoint, routeLine: nil), "TMAP 이 답하지 못해 Apple 지도와 서버 답을 쓰면 적지 않아요")
+    XCTAssertEqual("장소 TMAP", withKey.tmapAttribution(place: tmapPlace, point: applePoint, routeLine: nil))
+    XCTAssertEqual("경로 TMAP", withKey.tmapAttribution(place: applePlace, point: applePoint, routeLine: line))
+    XCTAssertEqual("경로·장소 TMAP", withKey.tmapAttribution(place: tmapPlace, point: applePoint, routeLine: line))
 
     let demo = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: true, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
-    XCTAssertNil(demo.tmapAttribution(routeLine: line), "모의 주행의 선은 TMAP 이 아니에요")
+    XCTAssertNil(demo.tmapAttribution(place: nil, point: applePoint, routeLine: line), "모의 주행의 선은 TMAP 이 아니에요")
   }
 
   func testDemoMode_carHomeShowsPreparedHistoryAndDemo_andDemoPickupCanStart() async throws {

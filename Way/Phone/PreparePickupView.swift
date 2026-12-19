@@ -62,7 +62,7 @@ struct PreparePickupView: View {
           LabeledContent("장소", value: place?.name ?? "고르기")
         }
         if let pickupPoint {
-          let routeLine = Self.routeLine(check)
+          let routeLine = Self.routeLine(check, fromTmap: model.usesTmapRoutes)
           MapReader { proxy in
             Map(position: $camera) {
               if let routeLine {
@@ -77,7 +77,7 @@ struct PreparePickupView: View {
               }
             }
             .overlay(alignment: .bottomTrailing) {
-              if let attribution = model.tmapAttribution(routeLine: routeLine) {
+              if let attribution = model.tmapAttribution(place: place, point: Self.checkedPoint(check), routeLine: routeLine) {
                 Text(attribution)
                   .font(.caption2)
                   .foregroundStyle(.secondary)
@@ -164,9 +164,14 @@ struct PreparePickupView: View {
     }
   }
 
-  static func routeLine(_ check: CheckResult) -> [LatLng]? {
-    guard case .checked(let result) = check, result.route.path.count > 2 else { return nil }
+  static func routeLine(_ check: CheckResult, fromTmap: Bool) -> [LatLng]? {
+    guard fromTmap, case .checked(let result) = check, result.route.path.count > 2 else { return nil }
     return result.route.path
+  }
+
+  static func checkedPoint(_ check: CheckResult) -> PickupPoint? {
+    guard case .checked(let result) = check else { return nil }
+    return result.point
   }
 
   private static func camera(at point: LatLng) -> MapCameraPosition {

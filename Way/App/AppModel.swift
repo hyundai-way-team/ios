@@ -104,13 +104,14 @@ final class AppModel {
 
   var needsVehicle: Bool { !config.demoMode && vehicleStore.vehicle == nil }
 
-  var showsTmapAttribution: Bool { places is TmapPlaceRepository }
+  var asksTmapForPlaces: Bool { places is TmapPlaceRepository }
 
   var usesTmapRoutes: Bool { routeEstimator is TmapRouteEstimator }
 
-  func tmapAttribution(routeLine: [LatLng]?) -> String? {
-    guard showsTmapAttribution else { return nil }
-    return usesTmapRoutes && routeLine != nil ? TmapAttribution.routesAndPlaces : TmapAttribution.places
+  func tmapAttribution(place: Place?, point: PickupPoint?, routeLine: [LatLng]?) -> String? {
+    let placeFromTmap = place.map(TmapPlaceRepository.isTmap) ?? false
+    let pointFromTmap = point.map { (places as? TmapPlaceRepository)?.describedByTmap($0) ?? false } ?? false
+    return TmapAttribution.text(routes: usesTmapRoutes && routeLine != nil, places: placeFromTmap || pointFromTmap)
   }
 
   static func realPlaces(tmap: TmapClient?, location: CoreLocationSource) -> any PlaceRepository {
