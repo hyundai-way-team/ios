@@ -5,6 +5,7 @@ import OSLog
 import WayCarScreens
 import WayData
 import WayDomain
+import WayTmap
 
 @MainActor
 @Observable
@@ -61,7 +62,7 @@ final class AppModel {
       api = client
       updates = PassengerSocket(serverURL: config.serverURL, transport: URLSessionWebSocketTransport(), clock: clock)
       navigator = PhoneNavigator(location: location, handoff: handoff, estimator: ServerRouteEstimator(api: client, clock: clock), clock: clock)
-      places = MapKitPlaceRepository(location: location)
+      places = Self.realPlaces(config: config, location: location)
     }
     let demoMode = config.demoMode
     let history = FilePickupHistoryRepository(file: historyFile, seed: { demoMode ? FakeWorld.demoHistory(now: clock.now()) : [] })
@@ -97,6 +98,14 @@ final class AppModel {
   }
 
   var needsVehicle: Bool { !config.demoMode && vehicleStore.vehicle == nil }
+
+  var showsTmapAttribution: Bool { places is TmapPlaceRepository }
+
+  static func realPlaces(config: AppConfig, location: CoreLocationSource) -> any PlaceRepository {
+    let apple = MapKitPlaceRepository(location: location)
+    guard let tmap = TmapServices.make(appKey: config.tmapAppKey, baseURL: config.tmapBaseURL) else { return apple }
+    return TmapPlaceRepository(client: tmap, location: location, fallback: apple)
+  }
 
   static var demoCandidate: PickupCandidate {
     PickupCandidate(passenger: FakeWorld.contacts[0], place: FakeWorld.places[0], pickupPoint: FakeWorld.villaAlleyEntrance, destination: demoDestination)

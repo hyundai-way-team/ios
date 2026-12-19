@@ -3,6 +3,7 @@ import SwiftUI
 import WayCarScreens
 import WayData
 import WayDomain
+import WayTmap
 
 struct PreparePickupView: View {
   let model: AppModel
@@ -68,6 +69,17 @@ struct PreparePickupView: View {
             .onTapGesture { screen in
               if let tapped = proxy.convert(screen, from: .local) {
                 movePin(to: LatLng(tapped.latitude, tapped.longitude), recenter: false)
+              }
+            }
+            .overlay(alignment: .bottomTrailing) {
+              if model.showsTmapAttribution {
+                Text(TmapAttribution.places)
+                  .font(.caption2)
+                  .foregroundStyle(.secondary)
+                  .padding(.horizontal, 4)
+                  .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4))
+                  .padding(6)
+                  .allowsHitTesting(false)
               }
             }
           }

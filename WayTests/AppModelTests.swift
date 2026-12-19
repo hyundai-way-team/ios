@@ -1,7 +1,9 @@
 import XCTest
 @testable import Way
 import WayCarScreens
+import WayData
 import WayDomain
+import WayTmap
 
 @MainActor
 final class AppModelTests: XCTestCase {
@@ -32,6 +34,23 @@ final class AppModelTests: XCTestCase {
   override func tearDown() async throws {
     defaults.removePersistentDomain(forName: suite)
     try? FileManager.default.removeItem(at: historyFile)
+  }
+
+  func testRealMode_searchesPlacesWithTmapOnlyWhenThereIsAKey() {
+    let noKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false), defaults: defaults, historyFile: historyFile)
+    XCTAssertTrue(noKey.places is MapKitPlaceRepository)
+    XCTAssertFalse(noKey.showsTmapAttribution)
+
+    let blank = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false, tmapAppKey: " "), defaults: defaults, historyFile: historyFile)
+    XCTAssertTrue(blank.places is MapKitPlaceRepository)
+
+    let withKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
+    XCTAssertTrue(withKey.places is TmapPlaceRepository)
+    XCTAssertTrue(withKey.showsTmapAttribution)
+
+    let demo = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: true, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
+    XCTAssertTrue(demo.places is ApiPlaceRepository, "데모 모드는 키가 있어도 앱 안 가짜 서버를 써요")
+    XCTAssertFalse(demo.showsTmapAttribution)
   }
 
   func testDemoMode_carHomeShowsPreparedHistoryAndDemo_andDemoPickupCanStart() async throws {

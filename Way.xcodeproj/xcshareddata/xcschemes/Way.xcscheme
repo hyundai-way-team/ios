@@ -73,6 +73,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "WayTmapTests"
+               BuildableName = "WayTmapTests"
+               BlueprintName = "WayTmapTests"
+               ReferencedContainer = "container:WayKit">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "WayPassengerTests"
                BuildableName = "WayPassengerTests"
                BlueprintName = "WayPassengerTests"
