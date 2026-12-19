@@ -23,6 +23,7 @@ final class AppModel {
   let vehicleStore: VehicleProfileStore
   let navigationApps: NavigationAppStore
   let places: any PlaceRepository
+  let routeEstimator: (any RouteEstimator)?
   let coordinator: PickupCoordinator
   let checkPoint: CheckPickupPointUseCase
   let carSession: CarSession
@@ -57,12 +58,16 @@ final class AppModel {
       updates = demo
       navigator = SimulatedNavigator(clock: clock)
       places = ApiPlaceRepository(api: demo)
+      routeEstimator = nil
     } else {
       let client = WayApiClient(serverURL: config.serverURL)
+      let tmap = TmapServices.make(appKey: config.tmapAppKey, baseURL: config.tmapBaseURL, clock: clock)
       api = client
       updates = PassengerSocket(serverURL: config.serverURL, transport: URLSessionWebSocketTransport(), clock: clock)
-      navigator = PhoneNavigator(location: location, handoff: handoff, estimator: ServerRouteEstimator(api: client, clock: clock), clock: clock)
-      places = Self.realPlaces(config: config, location: location)
+      let estimator = Self.realRoutes(tmap: tmap, server: client, clock: clock)
+      routeEstimator = estimator
+      navigator = PhoneNavigator(location: location, handoff: handoff, estimator: estimator, clock: clock)
+      places = Self.realPlaces(tmap: tmap, location: location)
     }
     let demoMode = config.demoMode
     let history = FilePickupHistoryRepository(file: historyFile, seed: { demoMode ? FakeWorld.demoHistory(now: clock.now()) : [] })
@@ -101,10 +106,21 @@ final class AppModel {
 
   var showsTmapAttribution: Bool { places is TmapPlaceRepository }
 
-  static func realPlaces(config: AppConfig, location: CoreLocationSource) -> any PlaceRepository {
+  var usesTmapRoutes: Bool { routeEstimator is TmapRouteEstimator }
+
+  func tmapAttribution(routeLine: [LatLng]?) -> String? {
+    guard showsTmapAttribution else { return nil }
+    return usesTmapRoutes && routeLine != nil ? TmapAttribution.routesAndPlaces : TmapAttribution.places
+  }
+
+  static func realPlaces(tmap: TmapClient?, location: CoreLocationSource) -> any PlaceRepository {
     let apple = MapKitPlaceRepository(location: location)
-    guard let tmap = TmapServices.make(appKey: config.tmapAppKey, baseURL: config.tmapBaseURL) else { return apple }
+    guard let tmap else { return apple }
     return TmapPlaceRepository(client: tmap, location: location, fallback: apple)
+  }
+
+  static func realRoutes(tmap: TmapClient?, server: any CarRouteAPI, clock: any WayClock) -> any RouteEstimator {
+    TmapRouteEstimator.wrap(ServerRouteEstimator(api: server, clock: clock), client: tmap, clock: clock)
   }
 
   static var demoCandidate: PickupCandidate {

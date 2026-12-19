@@ -53,6 +53,39 @@ final class AppModelTests: XCTestCase {
     XCTAssertFalse(demo.showsTmapAttribution)
   }
 
+  func testRealMode_asksTmapForRoutesOnlyWhenThereIsAKey() {
+    let noKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false), defaults: defaults, historyFile: historyFile)
+    XCTAssertTrue(noKey.routeEstimator is ServerRouteEstimator, "키가 없으면 전처럼 서버, 그다음 직선 어림이에요")
+    XCTAssertFalse(noKey.usesTmapRoutes)
+
+    let blank = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false, tmapAppKey: " "), defaults: defaults, historyFile: historyFile)
+    XCTAssertTrue(blank.routeEstimator is ServerRouteEstimator)
+
+    let withKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
+    XCTAssertTrue(withKey.routeEstimator is TmapRouteEstimator)
+    XCTAssertEqual(120_000, withKey.routeEstimator?.refreshMillis)
+    XCTAssertTrue(withKey.usesTmapRoutes)
+
+    let demo = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: true, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
+    XCTAssertNil(demo.routeEstimator, "데모 모드는 모의 주행의 길을 써요")
+    XCTAssertFalse(demo.usesTmapRoutes)
+  }
+
+  func testPickupMapAttribution_namesTmapOnlyForTmapData() {
+    let line = [LatLng(37.5572, 126.9587), LatLng(37.5570, 126.9500), LatLng(37.5567, 126.942)]
+
+    let noKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false), defaults: defaults, historyFile: historyFile)
+    XCTAssertNil(noKey.tmapAttribution(routeLine: nil))
+    XCTAssertNil(noKey.tmapAttribution(routeLine: line))
+
+    let withKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
+    XCTAssertEqual("장소 TMAP", withKey.tmapAttribution(routeLine: nil), "TMAP 이 길을 주지 못했으면 장소만 적어요")
+    XCTAssertEqual("경로·장소 TMAP", withKey.tmapAttribution(routeLine: line))
+
+    let demo = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: true, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
+    XCTAssertNil(demo.tmapAttribution(routeLine: line), "모의 주행의 선은 TMAP 이 아니에요")
+  }
+
   func testDemoMode_carHomeShowsPreparedHistoryAndDemo_andDemoPickupCanStart() async throws {
     let model = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: true), defaults: defaults, historyFile: historyFile)
     model.prepared.save(AppModel.demoCandidate)
