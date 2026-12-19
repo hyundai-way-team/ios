@@ -303,6 +303,38 @@ final class TmapClientErrorTests: XCTestCase {
     XCTAssertFalse(isDisabled)
   }
 
+  func testRoute400_logsTheTmapCode_andIsRememberedOnlyWhenThereIsNoRoad() async throws {
+    let transport = RecordingTransport([try RecordingTransport.fixture("error-400-2902", status: 400)], otherwise: try RecordingTransport.fixture("car-route-full"))
+    let tmap = client(transport)
+    let first = await tmap.carRoute(from: car, to: pickup)
+    let again = await tmap.carRoute(from: car, to: pickup)
+    XCTAssertEqual(.noRoute, first)
+    XCTAssertEqual(.noRoute, again, "길이 없다는 답은 잠깐 기억해요")
+    XCTAssertEqual(1, transport.calls)
+    XCTAssertEqual(1, logs.lines.count)
+    XCTAssertTrue(logs.lines[0].contains("400 2902"), logs.lines[0])
+  }
+
+  func testRoute400_forARequestFormatError_isABadRequest_thatIsLoggedAndAskedAgain() async throws {
+    XCTAssertEqual(["1100", "1101", "1006", "1007", "9401"], TmapClient.requestFormatErrorCodes)
+    for code in TmapClient.requestFormatErrorCodes {
+      let logs = LogRecorder()
+      let reply = RecordingTransport.json(#"{"error":{"id":"400","category":"tmap","code":"\#(code)","message":"요청 데이터 오류"}}"#, status: 400)
+      let transport = RecordingTransport([reply], otherwise: try RecordingTransport.fixture("car-route-full"))
+      let tmap = TmapClient(appKey: "test-key", transport: transport, clock: clock, log: { logs.append($0) })
+      let rejected = await tmap.carRoute(from: car, to: pickup)
+      XCTAssertEqual(.unavailable(.badRequest), rejected, code)
+      XCTAssertEqual(1, logs.lines.count, code)
+      XCTAssertTrue(logs.lines.first?.contains("400 \(code)") ?? false, "\(code): \(logs.lines)")
+      XCTAssertTrue(logs.lines.first?.contains("routeBodyEncoding") ?? false, "\(code): 본문 형식을 바꿀 곳을 알려 줘요")
+      XCTAssertFalse(logs.lines.first?.contains("37.5") ?? true, code)
+
+      let retried = await tmap.carRoute(from: car, to: pickup)
+      XCTAssertNotNil(retried.value, "\(code): 형식 오류는 기억하지 않아요")
+      XCTAssertEqual(2, transport.calls, code)
+    }
+  }
+
   func test401And403_turnTheClientOffForTheRestOfTheProcess() async throws {
     for fixture in ["error-401-unauthorized", "error-403-invalid-key"] {
       let status = Int(fixture.dropFirst("error-".count).prefix(3))!

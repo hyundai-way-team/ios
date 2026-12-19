@@ -83,6 +83,7 @@ public final class TmapClient: Sendable {
   public nonisolated static let throttledBackoffMillis: Int64 = 2_000
   public nonisolated static let logEveryMillis: Int64 = 60_000
   public nonisolated static let routeBodyEncoding: TmapRouteBodyEncoding = .json
+  public nonisolated static let requestFormatErrorCodes = ["1100", "1101", "1006", "1007", "9401"]
 
   public let baseURL: URL
   public let routeBodyEncoding: TmapRouteBodyEncoding
@@ -329,6 +330,12 @@ public final class TmapClient: Sendable {
       await warn(group, "throttled", "\(group.label) 429. 잠시 쉬었다가 다시 불러요")
       return .unavailable(.throttled)
     case 400 where group == .routes:
+      let code = TmapErrorBody.parse(response.body)?.code ?? ""
+      if Self.requestFormatErrorCodes.contains(code) {
+        await warn(group, "bad-request", "\(group.label) 400 \(code). 요청 형식이 맞지 않아요. 경로 본문 형식(TmapClient.routeBodyEncoding, 지금 \(routeBodyEncoding))을 확인해 주세요")
+        return .unavailable(.badRequest)
+      }
+      await warn(group, "no-route", "\(group.label) 400 \(code). 길이 없다는 답이라 다른 방법으로 찾아요")
       return .noRoute
     case 400..<500:
       let code = TmapErrorBody.parse(response.body)?.code ?? ""
