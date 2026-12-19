@@ -154,17 +154,22 @@ public struct TtlCache<Key: Hashable & Sendable, Value: Sendable>: Sendable {
 }
 
 enum TmapCacheKey: Hashable, Sendable {
-  case car(detail: TmapRouteDetail, cells: [Int64])
+  case car(detail: TmapRouteDetail, option: Int, cells: [Int64])
   case pedestrian(cells: [Int64])
   case pois(keyword: String, center: [Int64]?, count: Int)
   case address(cells: [Int64])
 
-  static let routeGridDegrees = 0.0005
+  static let routeOriginGridDegrees = 0.0005
+  static let routeDestinationGridDegrees = 0.00005
   static let poiCenterGridDegrees = 0.01
   static let addressGridDegrees = 0.0001
 
   static func cells(_ points: [LatLng], grid: Double) -> [Int64] {
     points.flatMap { [Int64(($0.latitude / grid).rounded()), Int64(($0.longitude / grid).rounded())] }
+  }
+
+  static func routeCells(from: LatLng, to: LatLng) -> [Int64] {
+    cells([from], grid: routeOriginGridDegrees) + cells([to], grid: routeDestinationGridDegrees)
   }
 }
 

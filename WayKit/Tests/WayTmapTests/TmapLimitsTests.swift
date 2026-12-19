@@ -123,6 +123,30 @@ final class TmapClientLimitTests: XCTestCase {
     XCTAssertEqual(4, transport.calls)
   }
 
+  func testRoutes_toAMovedPickupPin_areAskedAgain() async throws {
+    let transport = RecordingTransport(otherwise: try RecordingTransport.fixture("car-route-full"))
+    let tmap = client(transport)
+    _ = await tmap.carRoute(from: car, to: pickup)
+    _ = await tmap.carRoute(from: car, to: LatLng(pickup.latitude + 0.00001, pickup.longitude - 0.00001))
+    XCTAssertEqual(1, transport.calls, "핀이 1m 남짓 움직인 것은 같은 물음이에요")
+
+    _ = await tmap.carRoute(from: car, to: LatLng(pickup.latitude - 0.0003, pickup.longitude))
+    XCTAssertEqual(2, transport.calls, "핀을 33m 옮기면 같은 50m 칸 안이어도 다시 물어요")
+    _ = await tmap.carRoute(from: car, to: LatLng(pickup.latitude, pickup.longitude + 0.0001))
+    XCTAssertEqual(3, transport.calls, "핀을 9m 옮겨도 다시 물어요")
+  }
+
+  func testRoutes_withAnotherSearchOption_areAskedAgain() async throws {
+    let transport = RecordingTransport(otherwise: try RecordingTransport.fixture("car-route-full"))
+    let tmap = client(transport)
+    _ = await tmap.carRoute(from: car, to: pickup)
+    _ = await tmap.carRoute(from: car, to: pickup, searchOption: 10)
+    XCTAssertEqual(2, transport.calls, "추천 길과 최단 길은 다른 물음이에요")
+    XCTAssertTrue(try XCTUnwrap(transport.requests.last).bodyText.contains(#""searchOption":"10""#))
+    _ = await tmap.carRoute(from: car, to: pickup, searchOption: 10)
+    XCTAssertEqual(2, transport.calls)
+  }
+
   func testPois_areRememberedForTenMinutes_byQueryAndRoughCentre() async throws {
     let transport = RecordingTransport(otherwise: try RecordingTransport.fixture("pois-sinchon"))
     let tmap = client(transport)

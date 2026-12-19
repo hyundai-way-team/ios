@@ -137,7 +137,7 @@ public final class TmapClient: Sendable {
     ]
     return await call(
       .routes,
-      key: .car(detail: detail, cells: TmapCacheKey.cells([from, to], grid: TmapCacheKey.routeGridDegrees)),
+      key: .car(detail: detail, option: searchOption, cells: TmapCacheKey.routeCells(from: from, to: to)),
       request: routeRequest("/tmap/routes", fields),
       parse: TmapResponses.route
     )
@@ -157,7 +157,7 @@ public final class TmapClient: Sendable {
     ]
     return await call(
       .routes,
-      key: .pedestrian(cells: TmapCacheKey.cells([from, to], grid: TmapCacheKey.routeGridDegrees)),
+      key: .pedestrian(cells: TmapCacheKey.routeCells(from: from, to: to)),
       request: routeRequest("/tmap/routes/pedestrian", fields),
       parse: TmapResponses.route
     )
