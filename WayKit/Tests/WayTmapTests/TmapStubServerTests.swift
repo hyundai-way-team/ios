@@ -1,0 +1,58 @@
+import Foundation
+import XCTest
+import WayDomain
+import WayTmap
+
+final class TmapStubServerTests: XCTestCase {
+  private var stub: URL!
+
+  override func setUpWithError() throws {
+    let text = ProcessInfo.processInfo.environment["TMAP_STUB_URL"] ?? ""
+    try XCTSkipIf(text.isEmpty, "tools/tmap/stub_server.py 를 띄우고 TMAP_STUB_URL 을 주면 돌아요")
+    stub = try XCTUnwrap(URL(string: text))
+  }
+
+  func testTheClient_worksAgainstTheLocalStub() async throws {
+    let tmap = try XCTUnwrap(TmapServices.make(appKey: "test-key", baseURL: stub))
+    let from = LatLng(37.557213, 126.958694)
+    let to = LatLng(37.5567, 126.942)
+
+    let carAnswer = await tmap.carRoute(from: from, to: to)
+    let car = try XCTUnwrap(carAnswer.value)
+    XCTAssertGreaterThan(car.path.count, 2)
+    XCTAssertEqual(from.latitude, try XCTUnwrap(car.path.first).latitude, accuracy: 1e-6)
+    XCTAssertEqual(to.longitude, try XCTUnwrap(car.path.last).longitude, accuracy: 1e-6)
+    XCTAssertEqual(201, car.turns.last?.turnType)
+    XCTAssertTrue(car.turns.dropLast().allSatisfy { [11, 12, 13].contains($0.turnType) }, "\(car.turns)")
+    XCTAssertGreaterThan(car.meters, Int(Geo.distanceMeters(from, to)))
+
+    let totalsAnswer = await tmap.carRoute(from: from, to: to, detail: .totals)
+    let totals = try XCTUnwrap(totalsAnswer.value)
+    XCTAssertEqual(car.meters, totals.meters)
+    XCTAssertEqual([], totals.path)
+
+    let walkAnswer = await tmap.pedestrianRoute(from: to, to: from, startName: "내 위치", endName: "골목 입구")
+    let walk = try XCTUnwrap(walkAnswer.value)
+    XCTAssertGreaterThan(walk.seconds, car.seconds)
+
+    let sinchonAnswer = await tmap.searchPois("신촌", center: from)
+    let sinchon = try XCTUnwrap(sinchonAnswer.value)
+    XCTAssertTrue(sinchon.contains { $0.name.contains("신촌") }, "\(sinchon)")
+    let elsewhereAnswer = await tmap.searchPois("카페", center: from, count: 5)
+    let elsewhere = try XCTUnwrap(elsewhereAnswer.value)
+    XCTAssertEqual(5, elsewhere.count)
+    XCTAssertTrue(elsewhere.allSatisfy { Geo.distanceMeters(from, $0.location!) < 3_000 })
+
+    let addressAnswer = await tmap.reverseGeocode(to)
+    let address = try XCTUnwrap(addressAnswer.value)
+    XCTAssertNotNil(TmapPlaceRepository.description(of: address))
+    let abroad = await tmap.reverseGeocode(LatLng(48.85, 2.35))
+    XCTAssertEqual(.empty, abroad)
+  }
+
+  func testTheStub_wantsTheKeyHeader() async throws {
+    let (data, response) = try await URLSession.shared.data(from: stub.appendingPathComponent("tmap/pois").appending(queryItems: [URLQueryItem(name: "searchKeyword", value: "신촌")]))
+    XCTAssertEqual(401, (response as? HTTPURLResponse)?.statusCode)
+    XCTAssertEqual("UNAUTHORIZED", TmapErrorBody.parse(data)?.code)
+  }
+}
