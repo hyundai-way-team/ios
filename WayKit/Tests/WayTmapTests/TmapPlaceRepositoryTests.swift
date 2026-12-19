@@ -1,0 +1,132 @@
+import Foundation
+import XCTest
+import WayData
+import WayDomain
+import WayTestSupport
+import WayTmap
+
+@MainActor
+final class TmapPlaceRepositoryTests: XCTestCase {
+  private let here = LatLng(37.5561, 126.9371)
+  private let pin = LatLng(37.5567, 126.942)
+
+  private func repository(_ transport: RecordingTransport, location: FakeLocation? = nil, fallback: RecordingPlaces = RecordingPlaces()) -> TmapPlaceRepository {
+    let client = TmapClient(appKey: "test-key", transport: transport, clock: ManualClock(startMillis: seoulMillis("2026-12-20T10:00:00")), log: { _ in })
+    return TmapPlaceRepository(client: client, location: location ?? FakeLocation(here), fallback: fallback)
+  }
+
+  func testSearch_asksTmapForEightPlacesAroundHere() async throws {
+    let transport = RecordingTransport([try RecordingTransport.fixture("pois-sinchon")])
+    let fallback = RecordingPlaces()
+    let places = await repository(transport, fallback: fallback).search("신촌")
+
+    XCTAssertEqual(
+      [
+        Place(id: "tmap:1135931", name: "신촌역[2호선]", address: "서울 마포구 노고산동", location: LatLng(37.55519, 126.93694)),
+        Place(id: "tmap:5843211", name: "신촌역[경의중앙선]", address: "서울 서대문구 대현동", location: LatLng(37.55985, 126.9426)),
+        Place(id: "tmap:187420", name: "현대백화점 신촌점", address: "서울 서대문구 창천동", location: LatLng(37.556, 126.9359)),
+      ],
+      places
+    )
+    XCTAssertTrue(places.allSatisfy(TmapPlaceRepository.isTmap))
+    let query = try XCTUnwrap(transport.requests.first).queryItems
+    XCTAssertEqual("8", query["count"])
+    XCTAssertEqual("37.5561000", query["centerLat"])
+    XCTAssertEqual("126.9371000", query["centerLon"])
+    XCTAssertEqual([], fallback.searched)
+  }
+
+  func testSearch_needsTwoCharacters() async {
+    let transport = RecordingTransport()
+    let fallback = RecordingPlaces()
+    let places = repository(transport, fallback: fallback)
+    let none = await places.search("")
+    let one = await places.search(" 신 ")
+    XCTAssertEqual([], none)
+    XCTAssertEqual([], one)
+    XCTAssertEqual(0, transport.calls)
+    XCTAssertEqual([], fallback.searched, "한 글자는 TMAP 도 Apple 지도도 묻지 않아요")
+    XCTAssertEqual(2, TmapPlaceRepository.minQueryLength)
+    XCTAssertEqual(8, TmapPlaceRepository.resultCount)
+  }
+
+  func testSearch_withoutALocation_searchesNationwide() async throws {
+    let transport = RecordingTransport([try RecordingTransport.fixture("pois-sinchon")])
+    _ = await repository(transport, location: FakeLocation(nil)).search("신촌")
+    XCTAssertNil(transport.requests.first?.queryItems["centerLat"])
+  }
+
+  func testSearch_fallsBackWhenTmapHasNothingOrFails() async throws {
+    for reply in [RecordingTransport.Reply.status(204, Data()), .status(500, Data()), .failure(.notConnectedToInternet), try RecordingTransport.fixture("error-429-quota-exceeded", status: 429)] {
+      let fallback = RecordingPlaces()
+      let places = await repository(RecordingTransport([reply]), fallback: fallback).search(" 연남동 ")
+      XCTAssertEqual(fallback.results, places, "\(reply)")
+      XCTAssertEqual([" 연남동 "], fallback.searched, "\(reply)")
+    }
+  }
+
+  func testDescribe_usesTheBuildingName_andTheRoadAddress() async throws {
+    let transport = RecordingTransport([try RecordingTransport.fixture("reverse-sinchon")])
+    let fallback = RecordingPlaces()
+    let description = await repository(transport, fallback: fallback).describe(pin)
+    XCTAssertEqual(LocationDescription(title: "신촌빌딩 앞", detail: "서울특별시 마포구 신촌로 90"), description)
+    XCTAssertEqual([], fallback.described)
+  }
+
+  func testDescribe_wording_whenTheresNoBuildingName() {
+    XCTAssertEqual(
+      LocationDescription(title: "신촌로 90 앞", detail: "서울특별시 마포구 신촌로 90"),
+      TmapPlaceRepository.description(of: TmapAddress(cityDo: "서울특별시", guGun: "마포구", legalDong: "노고산동", bunji: "31-10", roadName: "신촌로", buildingIndex: "90"))
+    )
+    XCTAssertEqual(
+      LocationDescription(title: "노고산동 31-10 앞", detail: "서울특별시 마포구 노고산동 31-10"),
+      TmapPlaceRepository.description(of: TmapAddress(cityDo: "서울특별시", guGun: "마포구", legalDong: "노고산동", bunji: "31-10"))
+    )
+    XCTAssertEqual(
+      LocationDescription(title: "연세로 앞", detail: "서울특별시 서대문구 연세로"),
+      TmapPlaceRepository.description(of: TmapAddress(cityDo: "서울특별시", guGun: "서대문구", roadName: "연세로"))
+    )
+    XCTAssertNil(TmapPlaceRepository.description(of: TmapAddress(full: "서울특별시", cityDo: "서울특별시")))
+  }
+
+  func testDescribe_fallsBackWhenTmapHasNoAddress() async throws {
+    for reply in [RecordingTransport.Reply.status(204, Data()), RecordingTransport.json(#"{"addressInfo":{"city_do":"서울특별시","fullAddress":"서울특별시"}}"#), .failure(.timedOut)] {
+      let fallback = RecordingPlaces()
+      let description = await repository(RecordingTransport([reply]), fallback: fallback).describe(pin)
+      XCTAssertEqual(fallback.description, description, "\(reply)")
+      XCTAssertEqual([pin], fallback.described, "\(reply)")
+    }
+  }
+
+  func testABadKey_sendsEverythingToTheFallback_withoutAskingTmapAgain() async throws {
+    let transport = RecordingTransport([try RecordingTransport.fixture("error-403-invalid-key", status: 403)], otherwise: try RecordingTransport.fixture("pois-sinchon"))
+    let fallback = RecordingPlaces()
+    let places = repository(transport, fallback: fallback)
+    _ = await places.search("신촌")
+    _ = await places.search("연남동")
+    _ = await places.describe(pin)
+    XCTAssertEqual(1, transport.calls)
+    XCTAssertEqual(["신촌", "연남동"], fallback.searched)
+    XCTAssertEqual([pin], fallback.described)
+  }
+}
+
+final class TmapServicesTests: XCTestCase {
+  func testNoKey_meansNoClient() {
+    XCTAssertNil(TmapServices.make(appKey: nil))
+    XCTAssertNil(TmapServices.make(appKey: ""))
+    XCTAssertNil(TmapServices.make(appKey: " \n"))
+  }
+
+  func testAKey_makesAClientForTheRealHost_unlessABaseUrlIsGiven() {
+    XCTAssertEqual(URL(string: "https://apis.openapi.sk.com"), TmapServices.make(appKey: "test-key")?.baseURL)
+    XCTAssertEqual(URL(string: "http://localhost:8790"), TmapServices.make(appKey: "test-key", baseURL: URL(string: "http://localhost:8790"))?.baseURL)
+    XCTAssertEqual(TmapClient.defaultBaseURL, TmapServices.make(appKey: "test-key", baseURL: URL(string: "ftp://localhost"))?.baseURL)
+    XCTAssertEqual(TmapClient.defaultBaseURL, TmapServices.make(appKey: "test-key", baseURL: URL(string: "localhost:8790"))?.baseURL)
+  }
+
+  func testAttribution() {
+    XCTAssertEqual("장소 TMAP", TmapAttribution.places)
+    XCTAssertEqual("경로·장소 TMAP", TmapAttribution.routesAndPlaces)
+  }
+}
