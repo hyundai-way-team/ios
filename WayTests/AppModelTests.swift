@@ -76,7 +76,7 @@ final class AppModelTests: XCTestCase {
 
     let withKey = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: false, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)
     XCTAssertTrue(withKey.routeEstimator is TmapRouteEstimator)
-    XCTAssertEqual(120_000, withKey.routeEstimator?.refreshMillis)
+    XCTAssertEqual(60_000, withKey.routeEstimator?.refreshMillis, "TMAP 이 답하기 전에는 서버처럼 60초마다 물어요")
     XCTAssertTrue(withKey.usesTmapRoutes)
 
     let demo = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: true, tmapAppKey: "test-key"), defaults: defaults, historyFile: historyFile)

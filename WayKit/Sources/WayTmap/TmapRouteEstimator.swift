@@ -11,6 +11,7 @@ public final class TmapRouteEstimator: RouteEstimator {
   private let fallback: any RouteEstimator
   private let clock: any WayClock
   private let timeoutMillis: Int64
+  private var lastFromTmap = false
 
   public init(
     client: TmapClient,
@@ -29,12 +30,12 @@ public final class TmapRouteEstimator: RouteEstimator {
     return TmapRouteEstimator(client: client, fallback: fallback, clock: clock)
   }
 
-  public var refreshMillis: Int64 { Self.askEveryMillis }
+  public var refreshMillis: Int64 { lastFromTmap ? Self.askEveryMillis : fallback.refreshMillis }
 
   public func estimate(from: LatLng, to: LatLng) async throws -> RoutePreview {
-    if let route = await askWithinTimeout(from: from, to: to) {
-      return Self.preview(route, from: from, to: to)
-    }
+    let route = await askWithinTimeout(from: from, to: to)
+    lastFromTmap = route != nil
+    if let route { return Self.preview(route, from: from, to: to) }
     return try await fallback.estimate(from: from, to: to)
   }
 

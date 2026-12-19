@@ -119,7 +119,6 @@ final class TmapRouteEstimatorTests: XCTestCase {
     let transport = RecordingTransport(otherwise: try RecordingTransport.fixture("car-route-full"))
     let server = ServerAnswers.route(meters: 2_100, seconds: 330)
     let routes = estimator(tmap(transport), server: server)
-    XCTAssertEqual(120_000, routes.refreshMillis)
     let location = FakeLocation(LatLng(37.51, 127.0))
     let nav = PhoneNavigator(location: location, handoff: NoHandoff(), estimator: routes, clock: clock)
     var meters: [Int] = []
@@ -132,6 +131,7 @@ final class TmapRouteEstimatorTests: XCTestCase {
     try await nav.startGuidance(destination: LatLng(37.5, 127.0), name: "골목 앞", address: "")
     try await waitUntil("첫 TMAP 답") { meters.last == 2_536 }
     XCTAssertEqual(1, transport.calls)
+    XCTAssertEqual(120_000, routes.refreshMillis)
 
     location.here = LatLng(37.505, 127.0)
     await clock.advance(by: 117_001)
@@ -148,5 +148,41 @@ final class TmapRouteEstimatorTests: XCTestCase {
     XCTAssertTrue(TmapRouteEstimator.wrap(server, client: nil) === server)
     XCTAssertTrue(TmapRouteEstimator.wrap(server, client: TmapServices.make(appKey: " ")) === server)
     XCTAssertTrue(TmapRouteEstimator.wrap(server, client: TmapServices.make(appKey: "test-key")) is TmapRouteEstimator)
+  }
+
+  func testRefreshInterval_followsWhereTheLastAnswerCameFrom() async throws {
+    let transport = RecordingTransport([
+      try RecordingTransport.fixture("car-route-full"),
+      .status(500, Data()),
+      try RecordingTransport.fixture("car-route-full"),
+    ])
+    let routes = estimator(tmap(transport), server: .route(meters: 2_100, seconds: 330))
+    XCTAssertEqual(ServerRouteEstimator.askEveryMillis, routes.refreshMillis, "TMAP 이 답하기 전에는 서버처럼 물어요")
+
+    _ = try await routes.estimate(from: car, to: pickup)
+    XCTAssertEqual(TmapRouteEstimator.askEveryMillis, routes.refreshMillis)
+
+    _ = try await routes.estimate(from: car, to: LatLng(37.5601, 126.9501))
+    XCTAssertEqual(ServerRouteEstimator.askEveryMillis, routes.refreshMillis, "서버가 답했으면 서버처럼 60초마다 물어요")
+
+    _ = try await routes.estimate(from: car, to: LatLng(37.5701, 126.9601))
+    XCTAssertEqual(TmapRouteEstimator.askEveryMillis, routes.refreshMillis)
+    XCTAssertEqual(3, transport.calls)
+  }
+
+  func testWhileTmapCannotAnswer_thePhoneAsksTheServerEveryMinute_asWithoutAKey() async throws {
+    let transport = RecordingTransport([try RecordingTransport.fixture("error-429-quota-exceeded", status: 429)])
+    let server = ServerAnswers.route(meters: 2_100, seconds: 330)
+    let nav = PhoneNavigator(location: FakeLocation(car), handoff: NoHandoff(), estimator: estimator(tmap(transport), server: server), clock: clock)
+    defer { nav.stopGuidance() }
+
+    try await nav.startGuidance(destination: pickup, name: "골목 앞", address: "")
+    try await waitUntil("첫 서버 답") { server.asked == 1 }
+
+    await clock.advance(by: ServerRouteEstimator.askEveryMillis + PickupTrack.pollMillis)
+    try await waitUntil("1분 뒤 서버 답") { server.asked == 2 }
+    await clock.advance(by: ServerRouteEstimator.askEveryMillis)
+    try await waitUntil("2분 뒤 서버 답") { server.asked == 3 }
+    XCTAssertEqual(1, transport.calls, "오늘 몫이 끝난 TMAP 은 다시 부르지 않아요")
   }
 }
