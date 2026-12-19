@@ -72,7 +72,7 @@ public struct TmapQuota: Sendable {
     return shifted % dayMillis < 0 ? quotient - 1 : quotient
   }
 
-  public mutating func take(now: Int64) -> Refusal? {
+  public mutating func take(now: Int64, reserve: Int = 0) -> Refusal? {
     rollOver(now)
     if exhausted || used >= dailyLimit { return .day }
     if now < backoffUntil { return .backoff }
@@ -80,7 +80,7 @@ public struct TmapQuota: Sendable {
       tokens = min(Double(burst), tokens + Double(max(now - refilledAt, 0)) * Double(dailyLimit) / Double(Self.dayMillis))
     }
     refilledAt = now
-    if tokens < 1 { return .burst }
+    if tokens < 1 + Double(max(reserve, 0)) { return .burst }
     tokens -= 1
     used += 1
     return nil
@@ -190,8 +190,8 @@ actor TmapState {
     cache.removeAll()
   }
 
-  func take(_ group: TmapGroup, now: Int64) -> TmapQuota.Refusal? {
-    quotas[group, default: TmapQuota(group)].take(now: now)
+  func take(_ group: TmapGroup, now: Int64, reserve: Int = 0) -> TmapQuota.Refusal? {
+    quotas[group, default: TmapQuota(group)].take(now: now, reserve: reserve)
   }
 
   func exhaust(_ group: TmapGroup, now: Int64) {

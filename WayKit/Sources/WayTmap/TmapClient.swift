@@ -126,7 +126,7 @@ public final class TmapClient: Sendable {
     await state.usedToday(group, now: clock.now())
   }
 
-  public func carRoute(from: LatLng, to: LatLng, detail: TmapRouteDetail = .full, searchOption: Int = 0) async -> TmapResult<TmapRoute> {
+  public func carRoute(from: LatLng, to: LatLng, detail: TmapRouteDetail = .full, searchOption: Int = 0, reserve: Int = 0) async -> TmapResult<TmapRoute> {
     let fields: [(String, BodyValue)] = [
       ("startX", .number(Self.coordinate(from.longitude))),
       ("startY", .number(Self.coordinate(from.latitude))),
@@ -141,6 +141,7 @@ public final class TmapClient: Sendable {
       .routes,
       key: .car(detail: detail, option: searchOption, cells: TmapCacheKey.routeCells(from: from, to: to)),
       request: routeRequest("/tmap/routes", fields),
+      reserve: reserve,
       parse: TmapResponses.route
     )
   }
@@ -279,11 +280,12 @@ public final class TmapClient: Sendable {
     _ group: TmapGroup,
     key: TmapCacheKey,
     request: URLRequest,
+    reserve: Int = 0,
     parse: @Sendable (Data) -> TmapResult<V>
   ) async -> TmapResult<V> {
     if await state.isDisabled { return .unavailable(.badKey) }
     if let cached: TmapResult<V> = await state.cached(key, now: clock.now()) { return cached }
-    if let refusal = await state.take(group, now: clock.now()) {
+    if let refusal = await state.take(group, now: clock.now(), reserve: reserve) {
       switch refusal {
       case .day:
         await warn(group, "day", "\(group.label) 오늘 몫(이 기기 \(group.dailyLimit)번 또는 TMAP 무료량)을 다 썼어요. 한국 시간 자정까지 다른 방법으로 찾아요")

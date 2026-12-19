@@ -6,6 +6,7 @@ import WayDomain
 public final class TmapRouteEstimator: RouteEstimator {
   public nonisolated static let askEveryMillis: Int64 = 120_000
   public nonisolated static let timeoutMillis: Int64 = TmapClient.callTimeoutMillis
+  public nonisolated static let previewReserve = 10
 
   private let client: TmapClient
   private let fallback: any RouteEstimator
@@ -33,23 +34,30 @@ public final class TmapRouteEstimator: RouteEstimator {
   public var refreshMillis: Int64 { lastFromTmap ? Self.askEveryMillis : fallback.refreshMillis }
 
   public func estimate(from: LatLng, to: LatLng) async throws -> RoutePreview {
-    let route = await askWithinTimeout(from: from, to: to)
+    let route = await askWithinTimeout(from: from, to: to, reserve: 0)
     lastFromTmap = route != nil
     if let route { return Self.preview(route, from: from, to: to) }
     return try await fallback.estimate(from: from, to: to)
+  }
+
+  public func preview(from: LatLng, to: LatLng) async throws -> RoutePreview {
+    if let route = await askWithinTimeout(from: from, to: to, reserve: Self.previewReserve) {
+      return Self.preview(route, from: from, to: to)
+    }
+    return try await fallback.preview(from: from, to: to)
   }
 
   public nonisolated static func preview(_ route: TmapRoute, from: LatLng, to: LatLng) -> RoutePreview {
     RoutePreview(distanceMeters: route.meters, durationSeconds: route.seconds, path: route.path.count >= 2 ? route.path : [from, to])
   }
 
-  private func askWithinTimeout(from: LatLng, to: LatLng) async -> TmapRoute? {
+  private func askWithinTimeout(from: LatLng, to: LatLng, reserve: Int) async -> TmapRoute? {
     let client = self.client
     let clock = self.clock
     let timeoutMillis = self.timeoutMillis
     return await withTaskGroup(of: TmapRoute?.self) { group in
       group.addTask {
-        if case .found(let route) = await client.carRoute(from: from, to: to, detail: .full), route.meters >= 0, route.seconds >= 0 {
+        if case .found(let route) = await client.carRoute(from: from, to: to, detail: .full, reserve: reserve), route.meters >= 0, route.seconds >= 0 {
           return route
         }
         return nil

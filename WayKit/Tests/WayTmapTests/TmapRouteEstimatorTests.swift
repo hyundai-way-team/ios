@@ -185,4 +185,26 @@ final class TmapRouteEstimatorTests: XCTestCase {
     try await waitUntil("2분 뒤 서버 답") { server.asked == 3 }
     XCTAssertEqual(1, transport.calls, "오늘 몫이 끝난 TMAP 은 다시 부르지 않아요")
   }
+
+  func testPreview_leavesTenRouteCallsInTheBucket_forTheDrive() async throws {
+    XCTAssertEqual(10, TmapRouteEstimator.previewReserve)
+    let transport = RecordingTransport(otherwise: try RecordingTransport.fixture("car-route-full"))
+    let client = tmap(transport)
+    for i in 0..<(TmapGroup.routes.burst - TmapRouteEstimator.previewReserve) {
+      _ = await client.carRoute(from: car, to: LatLng(37.50 + Double(i) * 0.001, 127.0))
+    }
+    XCTAssertEqual(20, transport.calls)
+    let server = ServerAnswers.route(meters: 2_100, seconds: 330)
+    let routes = estimator(client, server: server)
+    let nav = PhoneNavigator(location: FakeLocation(car), handoff: NoHandoff(), estimator: routes, clock: clock)
+
+    let preview = try await nav.preview(destination: pickup, name: "골목 앞")
+    XCTAssertEqual(serverRoute, preview, "통에 10번만 남으면 핀을 맞출 때는 서버에 물어요")
+    XCTAssertEqual(20, transport.calls)
+    XCTAssertEqual(1, server.asked)
+
+    let drive = try await routes.estimate(from: car, to: pickup)
+    XCTAssertEqual(2_536, drive.distanceMeters, "가는 길에는 남겨 둔 몫으로 TMAP 에 물어요")
+    XCTAssertEqual(21, transport.calls)
+  }
 }

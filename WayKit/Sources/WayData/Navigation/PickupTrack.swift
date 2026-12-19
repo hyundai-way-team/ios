@@ -47,11 +47,17 @@ public enum PickupTrack {
 public protocol RouteEstimator: AnyObject, Sendable {
   func estimate(from: LatLng, to: LatLng) async throws -> RoutePreview
 
+  func preview(from: LatLng, to: LatLng) async throws -> RoutePreview
+
   var refreshMillis: Int64 { get }
 }
 
 extension RouteEstimator {
   public var refreshMillis: Int64 { PickupTrack.tripRefreshMillis }
+
+  public func preview(from: LatLng, to: LatLng) async throws -> RoutePreview {
+    try await estimate(from: from, to: to)
+  }
 }
 
 @MainActor

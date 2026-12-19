@@ -42,6 +42,16 @@ final class TmapQuotaTests: XCTestCase {
     XCTAssertEqual(31, quota.usedToday(now: start + oneToken))
   }
 
+  func testReserve_leavesThatManyInTheBucket_forOtherCalls() {
+    var quota = TmapQuota(.routes)
+    let start = seoulMillis("2026-12-20T10:00:00")
+    XCTAssertTrue((0..<20).allSatisfy { _ in quota.take(now: start, reserve: 10) == nil })
+    XCTAssertEqual(.burst, quota.take(now: start, reserve: 10), "통에 10번이 남으면 미리 보기는 묻지 않아요")
+    XCTAssertTrue((0..<10).allSatisfy { _ in quota.take(now: start) == nil }, "남겨 둔 10번은 가는 길에 써요")
+    XCTAssertEqual(.burst, quota.take(now: start))
+    XCTAssertEqual(30, quota.usedToday(now: start))
+  }
+
   func testExhausted_staysOffUntilKoreanMidnight() {
     var quota = TmapQuota(.pois)
     quota.exhaust(now: seoulMillis("2026-12-20T09:00:00"))
