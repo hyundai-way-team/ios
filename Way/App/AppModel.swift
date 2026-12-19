@@ -6,6 +6,7 @@ import WayCarScreens
 import WayData
 import WayDomain
 import WayTmap
+import WayTmapMap
 
 @MainActor
 @Observable
@@ -24,6 +25,7 @@ final class AppModel {
   let navigationApps: NavigationAppStore
   let places: any PlaceRepository
   let routeEstimator: (any RouteEstimator)?
+  let tmapMap: TmapMapSession
   let coordinator: PickupCoordinator
   let checkPoint: CheckPickupPointUseCase
   let carSession: CarSession
@@ -48,6 +50,7 @@ final class AppModel {
     vehicleStore = VehicleProfileStore(defaults: defaults)
     composer = MessageComposer(messenger: messenger)
     messenger.attach(composer)
+    tmapMap = TmapMapSession(appKey: config.demoMode ? nil : config.tmapAppKey)
 
     let api: any WayAPI
     let updates: any PassengerUpdates

@@ -4,6 +4,7 @@ import WayCarScreens
 import WayData
 import WayDomain
 import WayTmap
+import WayTmapMap
 
 struct PreparePickupView: View {
   let model: AppModel
@@ -15,6 +16,7 @@ struct PreparePickupView: View {
   @State private var destination: Place?
   @State private var check: CheckResult = .idle
   @State private var camera: MapCameraPosition = .automatic
+  @State private var recenters = 0
   @State private var contactPicker = ContactPicker()
 
   enum CheckResult {
@@ -63,29 +65,38 @@ struct PreparePickupView: View {
         }
         if let pickupPoint {
           let routeLine = Self.routeLine(check, fromTmap: model.usesTmapRoutes)
-          MapReader { proxy in
-            Map(position: $camera) {
-              if let routeLine {
-                MapPolyline(coordinates: routeLine.map(\.coordinate))
-                  .stroke(.blue, lineWidth: 5)
+          Group {
+            switch model.tmapMap.engine {
+            case .tmap:
+              TmapPickupMap(session: model.tmapMap, pin: pickupPoint, routeLine: routeLine, recenter: recenters) { tapped in
+                movePin(to: tapped, recenter: false)
               }
-              Marker("픽업 위치", coordinate: pickupPoint.coordinate)
+            case .mapKit:
+              MapReader { proxy in
+                Map(position: $camera) {
+                  if let routeLine {
+                    MapPolyline(coordinates: routeLine.map(\.coordinate))
+                      .stroke(.blue, lineWidth: 5)
+                  }
+                  Marker("픽업 위치", coordinate: pickupPoint.coordinate)
+                }
+                .onTapGesture { screen in
+                  if let tapped = proxy.convert(screen, from: .local) {
+                    movePin(to: LatLng(tapped.latitude, tapped.longitude), recenter: false)
+                  }
+                }
+              }
             }
-            .onTapGesture { screen in
-              if let tapped = proxy.convert(screen, from: .local) {
-                movePin(to: LatLng(tapped.latitude, tapped.longitude), recenter: false)
-              }
-            }
-            .overlay(alignment: .bottomTrailing) {
-              if let attribution = model.tmapAttribution(place: place, point: Self.checkedPoint(check), routeLine: routeLine) {
-                Text(attribution)
-                  .font(.caption2)
-                  .foregroundStyle(.secondary)
-                  .padding(.horizontal, 4)
-                  .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4))
-                  .padding(6)
-                  .allowsHitTesting(false)
-              }
+          }
+          .overlay(alignment: .bottomTrailing) {
+            if let attribution = model.tmapAttribution(place: place, point: Self.checkedPoint(check), routeLine: routeLine) {
+              Text(attribution)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4))
+                .padding(6)
+                .allowsHitTesting(false)
             }
           }
           .frame(height: 220)
@@ -145,7 +156,10 @@ struct PreparePickupView: View {
 
   private func movePin(to point: LatLng, recenter: Bool = true) {
     pickupPoint = point
-    if recenter { camera = Self.camera(at: point) }
+    if recenter {
+      camera = Self.camera(at: point)
+      recenters += 1
+    }
   }
 
   private func runCheck() async {
