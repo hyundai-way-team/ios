@@ -5,6 +5,7 @@ import OSLog
 import WayCarScreens
 import WayData
 import WayDomain
+import WayTmap
 
 @MainActor
 @Observable
@@ -22,6 +23,7 @@ final class AppModel {
   let vehicleStore: VehicleProfileStore
   let navigationApps: NavigationAppStore
   let places: any PlaceRepository
+  let routeEstimator: (any RouteEstimator)?
   let coordinator: PickupCoordinator
   let checkPoint: CheckPickupPointUseCase
   let carSession: CarSession
@@ -42,7 +44,7 @@ final class AppModel {
     let navigationApps = NavigationAppStore(defaults: defaults)
     self.navigationApps = navigationApps
     handoff = MapsHandoff(app: { navigationApps.app }, tmapAppKey: config.tmapAppKey)
-    prepared = PreparedPickupStore(defaults: defaults)
+    prepared = PreparedPickupStore(defaults: defaults, clock: clock)
     vehicleStore = VehicleProfileStore(defaults: defaults)
     composer = MessageComposer(messenger: messenger)
     messenger.attach(composer)
@@ -56,15 +58,25 @@ final class AppModel {
       updates = demo
       navigator = SimulatedNavigator(clock: clock)
       places = ApiPlaceRepository(api: demo)
+      routeEstimator = nil
     } else {
       let client = WayApiClient(serverURL: config.serverURL)
+      let tmap = TmapServices.make(appKey: config.tmapAppKey, baseURL: config.tmapBaseURL, clock: clock)
       api = client
       updates = PassengerSocket(serverURL: config.serverURL, transport: URLSessionWebSocketTransport(), clock: clock)
-      navigator = PhoneNavigator(location: location, handoff: handoff, estimator: ServerRouteEstimator(api: client, clock: clock), clock: clock)
-      places = MapKitPlaceRepository(location: location)
+      let estimator = Self.realRoutes(tmap: tmap, server: client, clock: clock)
+      routeEstimator = estimator
+      navigator = PhoneNavigator(location: location, handoff: handoff, estimator: estimator, clock: clock)
+      places = Self.realPlaces(tmap: tmap, location: location)
     }
     let demoMode = config.demoMode
-    let history = FilePickupHistoryRepository(file: historyFile, seed: { demoMode ? FakeWorld.demoHistory(now: clock.now()) : [] })
+    let tmapPlaces = places as? TmapPlaceRepository
+    let history = FilePickupHistoryRepository(
+      file: historyFile,
+      seed: { demoMode ? FakeWorld.demoHistory(now: clock.now()) : [] },
+      clock: clock,
+      durableDescription: { point in tmapPlaces?.durableDescription(of: point) ?? point.description }
+    )
     let errors = self.errors
     coordinator = PickupCoordinator(
       pickups: WayPickupRepository(api: api, updates: updates),
@@ -97,6 +109,26 @@ final class AppModel {
   }
 
   var needsVehicle: Bool { !config.demoMode && vehicleStore.vehicle == nil }
+
+  var asksTmapForPlaces: Bool { places is TmapPlaceRepository }
+
+  var usesTmapRoutes: Bool { routeEstimator is TmapRouteEstimator }
+
+  func tmapAttribution(place: Place?, point: PickupPoint?, routeLine: [LatLng]?) -> String? {
+    let placeFromTmap = place.map(TmapPlaceRepository.isTmap) ?? false
+    let pointFromTmap = point.map { (places as? TmapPlaceRepository)?.describedByTmap($0) ?? false } ?? false
+    return TmapAttribution.text(routes: usesTmapRoutes && routeLine != nil, places: placeFromTmap || pointFromTmap)
+  }
+
+  static func realPlaces(tmap: TmapClient?, location: CoreLocationSource) -> any PlaceRepository {
+    let apple = MapKitPlaceRepository(location: location)
+    guard let tmap else { return apple }
+    return TmapPlaceRepository(client: tmap, location: location, fallback: apple)
+  }
+
+  static func realRoutes(tmap: TmapClient?, server: any CarRouteAPI, clock: any WayClock) -> any RouteEstimator {
+    TmapRouteEstimator.wrap(ServerRouteEstimator(api: server, clock: clock), client: tmap, clock: clock)
+  }
 
   static var demoCandidate: PickupCandidate {
     PickupCandidate(passenger: FakeWorld.contacts[0], place: FakeWorld.places[0], pickupPoint: FakeWorld.villaAlleyEntrance, destination: demoDestination)

@@ -60,7 +60,7 @@ public final class PhoneNavigator: Navigator {
 
   public func preview(destination: LatLng, name: String) async throws -> RoutePreview {
     guard let here = await location.currentLocation() else { throw NavigatorError.noLocation }
-    return try await estimator.estimate(from: here, to: destination)
+    return try await estimator.preview(from: here, to: destination)
   }
 
   public func startGuidance(destination: LatLng, name: String, address: String) async throws {

@@ -8,6 +8,8 @@
 	<string>$(WAY_DEMO_MODE)</string>
 	<key>TMAPAppKey</key>
 	<string>$(TMAP_APP_KEY)</string>
+	<key>TMAPBaseURL</key>
+	<string>$(TMAP_BASE_URL)</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tmap</string>

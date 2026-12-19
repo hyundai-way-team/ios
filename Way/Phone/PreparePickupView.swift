@@ -3,6 +3,7 @@ import SwiftUI
 import WayCarScreens
 import WayData
 import WayDomain
+import WayTmap
 
 struct PreparePickupView: View {
   let model: AppModel
@@ -61,13 +62,29 @@ struct PreparePickupView: View {
           LabeledContent("장소", value: place?.name ?? "고르기")
         }
         if let pickupPoint {
+          let routeLine = Self.routeLine(check, fromTmap: model.usesTmapRoutes)
           MapReader { proxy in
             Map(position: $camera) {
+              if let routeLine {
+                MapPolyline(coordinates: routeLine.map(\.coordinate))
+                  .stroke(.blue, lineWidth: 5)
+              }
               Marker("픽업 위치", coordinate: pickupPoint.coordinate)
             }
             .onTapGesture { screen in
               if let tapped = proxy.convert(screen, from: .local) {
                 movePin(to: LatLng(tapped.latitude, tapped.longitude), recenter: false)
+              }
+            }
+            .overlay(alignment: .bottomTrailing) {
+              if let attribution = model.tmapAttribution(place: place, point: Self.checkedPoint(check), routeLine: routeLine) {
+                Text(attribution)
+                  .font(.caption2)
+                  .foregroundStyle(.secondary)
+                  .padding(.horizontal, 4)
+                  .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4))
+                  .padding(6)
+                  .allowsHitTesting(false)
               }
             }
           }
@@ -145,6 +162,16 @@ struct PreparePickupView: View {
       guard !Task.isCancelled else { return }
       check = .failed((error as? NavigatorError) == .noLocation ? "현재 위치를 알 수 없어요. 첫 화면의 권한에서 위치를 허용해 주세요." : error.localizedDescription)
     }
+  }
+
+  static func routeLine(_ check: CheckResult, fromTmap: Bool) -> [LatLng]? {
+    guard fromTmap, case .checked(let result) = check, result.route.path.count > 2 else { return nil }
+    return result.route.path
+  }
+
+  static func checkedPoint(_ check: CheckResult) -> PickupPoint? {
+    guard case .checked(let result) = check else { return nil }
+    return result.point
   }
 
   private static func camera(at point: LatLng) -> MapCameraPosition {

@@ -53,11 +53,25 @@ final class AppConfigTests: XCTestCase {
     XCTAssertEqual("test-key", AppConfig.load(info: ["TMAPAppKey": "test-key"], arguments: arguments).tmapAppKey)
   }
 
+  func testTmapBaseUrl_isReadOnlyInDebugBuilds() {
+    XCTAssertTrue(AppConfig.debugBuild, "시험은 Debug 로 빌드해요")
+    let info = ["TMAPBaseURL": " http://localhost:8790 "]
+    XCTAssertEqual(URL(string: "http://localhost:8790"), AppConfig.load(info: info, arguments: arguments, debugBuild: true).tmapBaseURL)
+    XCTAssertNil(AppConfig.load(info: info, arguments: arguments, debugBuild: false).tmapBaseURL, "Release 는 늘 실제 TMAP 주소를 써요")
+    XCTAssertNil(AppConfig.load(info: [:], arguments: arguments, debugBuild: true).tmapBaseURL)
+    XCTAssertNil(AppConfig.load(info: ["TMAPBaseURL": ""], arguments: arguments, debugBuild: true).tmapBaseURL)
+    XCTAssertNil(AppConfig.load(info: ["TMAPBaseURL": "$(TMAP_BASE_URL)"], arguments: arguments, debugBuild: true).tmapBaseURL)
+    XCTAssertNil(AppConfig.load(info: ["TMAPBaseURL": "localhost:8790"], arguments: arguments, debugBuild: true).tmapBaseURL)
+    arguments.set("http://localhost:9999", forKey: "TMAPBaseURL")
+    XCTAssertNil(AppConfig.load(info: [:], arguments: arguments, debugBuild: true).tmapBaseURL, "실행 인자로는 바꾸지 않아요")
+  }
+
   func testBuiltApp_readsServerFromXcconfig() {
     let info = Bundle.main.infoDictionary
     XCTAssertEqual("https://way.posktop.duckdns.org", info?["WAYServerURL"] as? String)
     XCTAssertNotNil(info?["UIApplicationSceneManifest"])
     XCTAssertEqual(["tmap", "tmapku"], info?["LSApplicationQueriesSchemes"] as? [String])
     XCTAssertNotNil(info?["TMAPAppKey"] as? String, "키가 없으면 빈 글자로 들어가요")
+    XCTAssertNotNil(info?["TMAPBaseURL"] as? String, "TMAP_BASE_URL 이 없으면 빈 글자로 들어가요")
   }
 }

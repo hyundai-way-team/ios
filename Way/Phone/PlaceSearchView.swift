@@ -1,5 +1,6 @@
 import SwiftUI
 import WayDomain
+import WayTmap
 
 struct PlaceSearchView: View {
   let title: String
@@ -13,16 +14,24 @@ struct PlaceSearchView: View {
   static let debounceNanos: UInt64 = 300_000_000
 
   var body: some View {
-    List(results, id: \.id) { place in
-      Button {
-        onPick(place)
-        dismiss()
-      } label: {
-        VStack(alignment: .leading) {
-          Text(place.name)
-          if !place.address.isEmpty {
-            Text(place.address).font(.footnote).foregroundStyle(.secondary)
+    List {
+      Section {
+        ForEach(results, id: \.id) { place in
+          Button {
+            onPick(place)
+            dismiss()
+          } label: {
+            VStack(alignment: .leading) {
+              Text(place.name)
+              if !place.address.isEmpty {
+                Text(place.address).font(.footnote).foregroundStyle(.secondary)
+              }
+            }
           }
+        }
+      } footer: {
+        if results.contains(where: TmapPlaceRepository.isTmap) {
+          Text(TmapAttribution.places)
         }
       }
     }

@@ -5,12 +5,21 @@ import WayDomain
 public final class FilePickupHistoryRepository: PickupHistoryRepository {
   private let file: URL
   private let seed: @MainActor () -> [PickupRecord]
+  private let clock: any WayClock
+  private let durableDescription: @MainActor (PickupPoint) -> LocationDescription
   private let encoder = JSONEncoder()
   private let decoder = JSONDecoder()
 
-  public init(file: URL, seed: @escaping @MainActor () -> [PickupRecord] = { [] }) {
+  public init(
+    file: URL,
+    seed: @escaping @MainActor () -> [PickupRecord] = { [] },
+    clock: any WayClock = SystemClock(),
+    durableDescription: @escaping @MainActor (PickupPoint) -> LocationDescription = { $0.description }
+  ) {
     self.file = file
     self.seed = seed
+    self.clock = clock
+    self.durableDescription = durableDescription
   }
 
   public static func defaultFile() -> URL {
@@ -21,15 +30,24 @@ public final class FilePickupHistoryRepository: PickupHistoryRepository {
   public func recent(limit: Int) async -> [PickupRecord] { Array(load().prefix(limit)) }
 
   public func save(_ record: PickupRecord) async throws {
-    let records = PickupRecords.add(load(), record)
-    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try encoder.encode(records.map(StoredPickup.init)).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    var record = record
+    record.pickupPoint.description = durableDescription(record.pickupPoint)
+    try write(PickupRecords.add(load(), record))
   }
 
   private func load() -> [PickupRecord] {
     guard FileManager.default.fileExists(atPath: file.path) else { return seed() }
     guard let data = try? Data(contentsOf: file), let stored = try? decoder.decode([StoredPickup].self, from: data) else { return [] }
-    return stored.map(\.domain)
+    let records = stored.map(\.domain)
+    let now = clock.now()
+    let kept = records.map { TmapRetention.withoutExpiredTmap($0, now: now) }
+    if kept != records { try? write(kept) }
+    return kept
+  }
+
+  private func write(_ records: [PickupRecord]) throws {
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try encoder.encode(records.map(StoredPickup.init)).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
   }
 }
 
