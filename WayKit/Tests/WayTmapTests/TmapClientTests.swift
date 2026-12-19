@@ -173,12 +173,25 @@ final class TmapFixtureTests: XCTestCase {
     let pois = try XCTUnwrap(TmapResponses.pois(try TmapFixtures.data("pois-sinchon")).value)
     XCTAssertEqual(["신촌역[2호선]", "신촌역[경의중앙선]", "현대백화점 신촌점"], pois.map(\.name))
     XCTAssertEqual(["1135931", "5843211", "187420"], pois.map(\.id))
-    XCTAssertEqual("서울 마포구 노고산동", pois[0].address)
+    XCTAssertEqual("서울 마포구 노고산동 31-10", pois[0].address)
     XCTAssertEqual("서울특별시 마포구 신촌로 90", pois[0].roadAddress)
     XCTAssertEqual(LatLng(37.55519, 126.93694), pois[0].location)
     XCTAssertNil(pois[1].front, "0.0 은 좌표가 없다는 뜻이에요")
     XCTAssertEqual(LatLng(37.55985, 126.9426), pois[1].location)
+    XCTAssertEqual("서울 서대문구 대현동 36-1", pois[1].address)
     XCTAssertNil(pois[1].roadAddress)
+  }
+
+  func testPoiLotAddress_carriesTheDetailAreaAndTheLotNumber() throws {
+    func address(_ fields: String) throws -> String {
+      let body = #"{"searchPoiInfo":{"pois":{"poi":[{"id":"1","name":"주차장","frontLat":"37.55","frontLon":"126.92","upperAddrName":"서울","middleAddrName":"마포구","lowerAddrName":"서교동",\#(fields)}]}}}"#
+      return try XCTUnwrap(TmapResponses.pois(Data(body.utf8)).value?.first).address
+    }
+    XCTAssertEqual("서울 마포구 서교동 395-166", try address(#""detailAddrName":"","firstNo":"395","secondNo":"166""#))
+    XCTAssertEqual("서울 마포구 서교동 395", try address(#""firstNo":"395","secondNo":"0""#))
+    XCTAssertEqual("서울 마포구 서교동 395", try address(#""firstNo":395,"secondNo":"""#))
+    XCTAssertEqual("서울 마포구 서교동", try address(#""firstNo":"0","secondNo":"0""#))
+    XCTAssertEqual("서울 마포구 서교동 1가 12-3", try address(#""detailAddrName":"1가","firstNo":"12","secondNo":"3""#))
   }
 
   func testReverseGeocode_readsTheA10Fields() throws {

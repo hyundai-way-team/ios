@@ -39,7 +39,7 @@ public final class TmapPlaceRepository: PlaceRepository {
 
   public nonisolated static func place(_ poi: TmapPoi) -> Place? {
     guard let location = poi.location else { return nil }
-    return Place(id: idPrefix + poi.id, name: poi.name, address: poi.address.isEmpty ? (poi.roadAddress ?? "") : poi.address, location: location)
+    return Place(id: idPrefix + poi.id, name: poi.name, address: poi.roadAddress ?? poi.address, location: location)
   }
 
   public nonisolated static func description(of address: TmapAddress) -> LocationDescription? {

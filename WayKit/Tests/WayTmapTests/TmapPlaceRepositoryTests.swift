@@ -22,11 +22,12 @@ final class TmapPlaceRepositoryTests: XCTestCase {
 
     XCTAssertEqual(
       [
-        Place(id: "tmap:1135931", name: "신촌역[2호선]", address: "서울 마포구 노고산동", location: LatLng(37.55519, 126.93694)),
-        Place(id: "tmap:5843211", name: "신촌역[경의중앙선]", address: "서울 서대문구 대현동", location: LatLng(37.55985, 126.9426)),
-        Place(id: "tmap:187420", name: "현대백화점 신촌점", address: "서울 서대문구 창천동", location: LatLng(37.556, 126.9359)),
+        Place(id: "tmap:1135931", name: "신촌역[2호선]", address: "서울특별시 마포구 신촌로 90", location: LatLng(37.55519, 126.93694)),
+        Place(id: "tmap:5843211", name: "신촌역[경의중앙선]", address: "서울 서대문구 대현동 36-1", location: LatLng(37.55985, 126.9426)),
+        Place(id: "tmap:187420", name: "현대백화점 신촌점", address: "서울특별시 서대문구 신촌로 83", location: LatLng(37.556, 126.9359)),
       ],
-      places
+      places,
+      "같은 동의 장소도 가를 수 있게 도로명 주소, 없으면 번지까지 적은 지번 주소를 보여 줘요"
     )
     XCTAssertTrue(places.allSatisfy(TmapPlaceRepository.isTmap))
     let query = try XCTUnwrap(transport.requests.first).queryItems

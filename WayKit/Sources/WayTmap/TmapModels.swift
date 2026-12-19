@@ -219,7 +219,7 @@ enum TmapParse {
       let front = point(poi.frontLat, poi.frontLon)
       let center = point(poi.noorLat, poi.noorLon)
       guard let location = front ?? center else { return nil }
-      let address = TmapAddress.join([poi.upperAddrName ?? "", poi.middleAddrName ?? "", poi.lowerAddrName ?? ""])
+      let address = TmapAddress.join([poi.upperAddrName ?? "", poi.middleAddrName ?? "", poi.lowerAddrName ?? "", poi.detailAddrName ?? "", lotNumber(poi.firstNo, poi.secondNo)])
       let roadAddress = poi.newAddressList?.newAddress?.compactMap(\.value).compactMap(\.fullAddressRoad).first { !$0.isEmpty }
       let id = poi.id.flatMap { $0.isEmpty ? nil : $0 } ?? "\(location.latitude),\(location.longitude)"
       return TmapPoi(id: id, name: name, address: address, roadAddress: roadAddress, front: front, center: center)
@@ -242,6 +242,13 @@ enum TmapParse {
       buildingName: info.buildingName ?? ""
     )
     return address.isEmpty ? .empty : .found(address)
+  }
+
+  static func lotNumber(_ first: String?, _ second: String?) -> String {
+    let first = (first ?? "").trimmingCharacters(in: .whitespaces)
+    let second = (second ?? "").trimmingCharacters(in: .whitespaces)
+    guard !first.isEmpty, first != "0" else { return "" }
+    return second.isEmpty || second == "0" ? first : "\(first)-\(second)"
   }
 
   static func point(_ lat: Double?, _ lon: Double?) -> LatLng? {
@@ -409,10 +416,13 @@ struct PoiResponse: Decodable {
     let upperAddrName: String?
     let middleAddrName: String?
     let lowerAddrName: String?
+    let detailAddrName: String?
+    let firstNo: String?
+    let secondNo: String?
     let newAddressList: NewAddressList?
 
     enum CodingKeys: String, CodingKey {
-      case id, name, frontLat, frontLon, noorLat, noorLon, upperAddrName, middleAddrName, lowerAddrName, newAddressList
+      case id, name, frontLat, frontLon, noorLat, noorLon, upperAddrName, middleAddrName, lowerAddrName, detailAddrName, firstNo, secondNo, newAddressList
     }
 
     init(from decoder: any Decoder) throws {
@@ -426,6 +436,9 @@ struct PoiResponse: Decodable {
       upperAddrName = c.lenientString(.upperAddrName)
       middleAddrName = c.lenientString(.middleAddrName)
       lowerAddrName = c.lenientString(.lowerAddrName)
+      detailAddrName = c.lenientString(.detailAddrName)
+      firstNo = c.lenientString(.firstNo)
+      secondNo = c.lenientString(.secondNo)
       newAddressList = (try? c.decodeIfPresent(NewAddressList.self, forKey: .newAddressList)) ?? nil
     }
   }
