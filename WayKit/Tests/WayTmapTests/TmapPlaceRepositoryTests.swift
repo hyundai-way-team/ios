@@ -65,6 +65,18 @@ final class TmapPlaceRepositoryTests: XCTestCase {
     }
   }
 
+  func testACancelledSearch_doesNotAskTheFallback() async throws {
+    let transport = RecordingTransport([.hang])
+    let fallback = RecordingPlaces()
+    let places = repository(transport, fallback: fallback)
+    let task = Task { await places.search("신촌") }
+    try await waitUntil("TMAP 물음") { transport.calls == 1 }
+    task.cancel()
+    let found = await task.value
+    XCTAssertEqual([], found)
+    XCTAssertEqual([], fallback.searched, "글자를 더 치면 앞 검색은 버려지니 Apple 지도에 묻지 않아요")
+  }
+
   func testDescribe_usesTheBuildingName_andTheRoadAddress() async throws {
     let transport = RecordingTransport([try RecordingTransport.fixture("reverse-sinchon")])
     let fallback = RecordingPlaces()

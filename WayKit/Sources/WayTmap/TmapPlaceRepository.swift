@@ -26,6 +26,7 @@ public final class TmapPlaceRepository: PlaceRepository {
       let places = pois.prefix(Self.resultCount).compactMap(Self.place)
       if !places.isEmpty { return places }
     }
+    guard !Task.isCancelled else { return [] }
     return await fallback.search(query)
   }
 
