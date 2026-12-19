@@ -1,0 +1,62 @@
+name: ios
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # x64 표준 러너. arm64 표준 러너(macos-26)는 자리가 모자라 15분 동안 잡히지 않고 취소되는 일이 있다
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    env:
+      # 로컬과 같은 Xcode 26.2(Swift 6.2.3). macos-26-intel 기본값은 더 새 버전이다.
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Xcode and simulators
+        run: xcodebuild -version && xcrun simctl list runtimes
+
+      - name: WayKit (Swift package on macOS)
+        run: swift test --package-path WayKit
+
+      - name: App build and tests on simulator
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Way.xcodeproj -scheme Way \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/Way.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+
+      # 동승자 App Clip. 시험(WayPassengerTests)은 위 Way 스킴이 함께 돌린다
+      - name: App Clip build on simulator
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Way.xcodeproj -scheme WayClip \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Way.xcresult
+          path: ${{ runner.temp }}/Way.xcresult
+          retention-days: 7
