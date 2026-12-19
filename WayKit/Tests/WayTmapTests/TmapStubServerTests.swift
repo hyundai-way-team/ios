@@ -50,6 +50,20 @@ final class TmapStubServerTests: XCTestCase {
     XCTAssertEqual(.empty, abroad)
   }
 
+  @MainActor
+  func testTheRouteEstimator_getsTheStubRoadLine() async throws {
+    let tmap = try XCTUnwrap(TmapServices.make(appKey: "test-key", baseURL: stub))
+    let fallback = RecordingEstimator()
+    let routes = TmapRouteEstimator(client: tmap, fallback: fallback)
+    let from = LatLng(37.557213, 126.958694)
+    let to = LatLng(37.5567, 126.942)
+
+    let route = try await routes.estimate(from: from, to: to)
+    XCTAssertGreaterThan(route.path.count, 2, "\(route.path)")
+    XCTAssertGreaterThan(route.durationSeconds, 0)
+    XCTAssertEqual(0, fallback.calls)
+  }
+
   func testTheStub_wantsTheKeyHeader() async throws {
     let (data, response) = try await URLSession.shared.data(from: stub.appendingPathComponent("tmap/pois").appending(queryItems: [URLQueryItem(name: "searchKeyword", value: "신촌")]))
     XCTAssertEqual(401, (response as? HTTPURLResponse)?.statusCode)

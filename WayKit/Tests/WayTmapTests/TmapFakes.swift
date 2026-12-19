@@ -154,6 +154,51 @@ final class RecordingPlaces: PlaceRepository {
   }
 }
 
+@MainActor
+final class ServerAnswers: CarRouteAPI {
+  var answer: ApiState<CarRouteResponse>
+  private(set) var asked = 0
+
+  init(_ answer: ApiState<CarRouteResponse>) {
+    self.answer = answer
+  }
+
+  static func route(meters: Int, seconds: Int) -> ServerAnswers {
+    ServerAnswers(.success(CarRouteResponse(meters: meters, seconds: seconds, source: "tmap")))
+  }
+
+  static func offline() -> ServerAnswers {
+    ServerAnswers(.fail(FailState(code: ApiErrors.networkCode, message: ApiErrors.networkMessage)))
+  }
+
+  func carRoute(from: LatLng, to: LatLng) async -> ApiState<CarRouteResponse> {
+    asked += 1
+    return answer
+  }
+}
+
+@MainActor
+final class RecordingEstimator: RouteEstimator {
+  let answer: RoutePreview
+  private(set) var calls = 0
+
+  init(_ answer: RoutePreview = RoutePreview(distanceMeters: 1, durationSeconds: 1)) {
+    self.answer = answer
+  }
+
+  func estimate(from: LatLng, to: LatLng) async throws -> RoutePreview {
+    calls += 1
+    return answer
+  }
+}
+
+@MainActor
+final class NoHandoff: NavigationHandoff {
+  func navigate(to destination: LatLng, name: String) throws {}
+
+  func openDefaultNavigation() throws {}
+}
+
 extension URLRequest {
   var bodyText: String { httpBody.map { String(decoding: $0, as: UTF8.self) } ?? "" }
 
