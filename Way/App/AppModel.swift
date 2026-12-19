@@ -44,7 +44,7 @@ final class AppModel {
     let navigationApps = NavigationAppStore(defaults: defaults)
     self.navigationApps = navigationApps
     handoff = MapsHandoff(app: { navigationApps.app }, tmapAppKey: config.tmapAppKey)
-    prepared = PreparedPickupStore(defaults: defaults)
+    prepared = PreparedPickupStore(defaults: defaults, clock: clock)
     vehicleStore = VehicleProfileStore(defaults: defaults)
     composer = MessageComposer(messenger: messenger)
     messenger.attach(composer)
@@ -70,7 +70,13 @@ final class AppModel {
       places = Self.realPlaces(tmap: tmap, location: location)
     }
     let demoMode = config.demoMode
-    let history = FilePickupHistoryRepository(file: historyFile, seed: { demoMode ? FakeWorld.demoHistory(now: clock.now()) : [] })
+    let tmapPlaces = places as? TmapPlaceRepository
+    let history = FilePickupHistoryRepository(
+      file: historyFile,
+      seed: { demoMode ? FakeWorld.demoHistory(now: clock.now()) : [] },
+      clock: clock,
+      durableDescription: { point in tmapPlaces?.durableDescription(of: point) ?? point.description }
+    )
     let errors = self.errors
     coordinator = PickupCoordinator(
       pickups: WayPickupRepository(api: api, updates: updates),

@@ -6,14 +6,16 @@ import WayDomain
 public final class TmapPlaceRepository: PlaceRepository {
   public nonisolated static let minQueryLength = 2
   public nonisolated static let resultCount = 8
-  public nonisolated static let idPrefix = "tmap:"
+  public nonisolated static let idPrefix = TmapRetention.placeIdPrefix
   public nonisolated static let nearbyAddressMeters = 30.0
   public nonisolated static let rememberedDescriptions = 20
+  public nonisolated static let unnamedDescription = LocationDescription(title: "지도에서 고른 위치", detail: "")
 
   private let client: TmapClient
   private let location: any LocationSource
   private let fallback: any PlaceRepository
   private var tmapDescriptions: [PickupPoint] = []
+  private var plainDescriptions: [(point: PickupPoint, plain: PlainWording)] = []
 
   public init(client: TmapClient, location: any LocationSource, fallback: any PlaceRepository) {
     self.client = client
@@ -34,16 +36,35 @@ public final class TmapPlaceRepository: PlaceRepository {
   }
 
   public func describe(_ location: LatLng) async -> LocationDescription {
+    let fallback = self.fallback
+    let wording = PlainWording()
+    let plain = Task {
+      let description = await fallback.describe(location)
+      wording.value = description
+      return description
+    }
     if case .found(let address) = await client.reverseGeocode(location), let description = Self.description(of: address) {
-      remember(PickupPoint(location: location, description: description, distanceFromPlaceMeters: nil))
+      let point = PickupPoint(location: location, description: description, distanceFromPlaceMeters: nil)
+      remember(point)
+      rememberPlain(wording, for: point)
       return description
     }
     forget(location)
-    return await fallback.describe(location)
+    return await plain.value
   }
 
   public func describedByTmap(_ point: PickupPoint) -> Bool {
-    tmapDescriptions.contains { $0.location == point.location && $0.description == point.description }
+    tmapDescriptions.contains { Self.sameWording($0, point) }
+  }
+
+  public func durableDescription(of point: PickupPoint) -> LocationDescription {
+    let plain = plainDescriptions.last { Self.sameWording($0.point, point) }
+    if let value = plain?.plain.value { return value }
+    return plain != nil || describedByTmap(point) ? Self.unnamedDescription : point.description
+  }
+
+  private nonisolated static func sameWording(_ a: PickupPoint, _ b: PickupPoint) -> Bool {
+    a.location == b.location && a.description == b.description
   }
 
   private func remember(_ point: PickupPoint) {
@@ -51,6 +72,14 @@ public final class TmapPlaceRepository: PlaceRepository {
     tmapDescriptions.append(point)
     if tmapDescriptions.count > Self.rememberedDescriptions {
       tmapDescriptions.removeFirst(tmapDescriptions.count - Self.rememberedDescriptions)
+    }
+  }
+
+  private func rememberPlain(_ plain: PlainWording, for point: PickupPoint) {
+    plainDescriptions.removeAll { Self.sameWording($0.point, point) }
+    plainDescriptions.append((point, plain))
+    if plainDescriptions.count > Self.rememberedDescriptions {
+      plainDescriptions.removeFirst(plainDescriptions.count - Self.rememberedDescriptions)
     }
   }
 
@@ -75,6 +104,11 @@ public final class TmapPlaceRepository: PlaceRepository {
   }
 
   public nonisolated static func isTmap(_ place: Place) -> Bool {
-    place.id.hasPrefix(idPrefix)
+    TmapRetention.isTmap(place)
   }
+}
+
+@MainActor
+private final class PlainWording {
+  var value: LocationDescription?
 }

@@ -251,4 +251,89 @@ final class PickupHistoryFileTests: XCTestCase {
     XCTAssertEqual(38, record.waitedSeconds)
     XCTAssertEqual(1_734_500_000_000, record.endedAtMillis)
   }
+
+  private let station = Place(id: "tmap:1102539", name: "신촌역[2호선]", address: "서울 마포구 노고산동", location: LatLng(37.5552756, 126.9367251))
+
+  func testTmapPlaces_areDroppedFromTheFile_aDayAfterThePickupEnded() async throws {
+    XCTAssertEqual(86_400_000, TmapRetention.keepMillis)
+    let clock = ManualClock(startMillis: now)
+    let history = FilePickupHistoryRepository(file: file, clock: clock)
+    var record = demo()[0]
+    record.id = "pk_tmap"
+    record.place = station
+    record.endedAtMillis = now
+    try await history.save(record)
+
+    await clock.advance(by: TmapRetention.keepMillis - 1)
+    let fresh = await history.recent(limit: 5)
+    XCTAssertEqual([record], fresh)
+    XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).contains("tmap:1102539"))
+
+    await clock.advance(by: 1)
+    let afterADay = await history.recent(limit: 5)
+    let kept = try XCTUnwrap(afterADay.first)
+    XCTAssertNil(kept.place)
+    XCTAssertNil(kept.pickupPoint.distanceFromPlaceMeters, "TMAP 장소와의 거리도 같이 빼요")
+    XCTAssertEqual(record.pickupPoint.location, kept.pickupPoint.location, "운전자가 고른 핀은 남아요")
+    XCTAssertEqual(record.pickupPoint.description, kept.pickupPoint.description)
+    XCTAssertEqual(record.passenger, kept.passenger)
+    let text = try String(contentsOf: file, encoding: .utf8)
+    XCTAssertFalse(text.contains("tmap:"))
+    XCTAssertFalse(text.contains("신촌역[2호선]"))
+  }
+
+  func testPlacesNotFromTmap_doNotExpire() async throws {
+    let history = FilePickupHistoryRepository(file: file, clock: ManualClock(startMillis: now + 30 * TmapRetention.keepMillis))
+    var record = demo()[0]
+    record.endedAtMillis = now
+    try await history.save(record)
+    let kept = await history.recent(limit: 5)
+    XCTAssertEqual([record], kept)
+  }
+
+  func testAFileWrittenBeforeTheRule_dropsOldTmapPlaces_andKeepsTheRest() async throws {
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let old = #"""
+    [{"id":"pk_1","passengerId":"c-1","passengerName":"이서연","passengerPhone":"01000001234",
+      "place":{"id":"tmap:1102539","name":"신촌역[2호선]","address":"서울 마포구 노고산동","location":{"lat":37.5552756,"lng":126.9367251}},
+      "pickupPoint":{"lat":37.5554,"lng":126.937},"pickupTitle":"신촌역 2번 출구 앞","pickupDetail":"신촌로 · 노고산동",
+      "distanceFromPlaceMeters":25,"boarded":true,"pickupLocationChanges":1,"waitedSeconds":38,
+      "endedAtEpochMillis":1734500000000},
+     {"id":"pk_2","passengerId":"c-2","passengerName":"김민준","passengerPhone":"01000005678",
+      "place":{"id":"villa","name":"신촌 XX 빌라","address":"서울","location":{"lat":37.5571,"lng":126.942}},
+      "pickupPoint":{"lat":37.5567,"lng":126.942},"pickupTitle":"골목 앞","pickupDetail":"인도",
+      "distanceFromPlaceMeters":40,"boarded":true,"pickupLocationChanges":0,"waitedSeconds":20,
+      "endedAtEpochMillis":1734400000000}]
+    """#
+    try Data(old.utf8).write(to: file)
+
+    let read = await FilePickupHistoryRepository(file: file, clock: ManualClock(startMillis: now)).recent(limit: 5)
+    XCTAssertEqual(["pk_1", "pk_2"], read.map(\.id))
+    XCTAssertNil(read[0].place)
+    XCTAssertEqual(LatLng(37.5554, 126.937), read[0].pickupPoint.location)
+    XCTAssertEqual(LocationDescription(title: "신촌역 2번 출구 앞", detail: "신촌로 · 노고산동"), read[0].pickupPoint.description)
+    XCTAssertEqual(1, read[0].pickupLocationChanges)
+    XCTAssertEqual("villa", read[1].place?.id)
+    XCTAssertEqual(40, read[1].pickupPoint.distanceFromPlaceMeters)
+    XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("tmap:"))
+  }
+
+  func testSave_keepsTheDurableWording_notTheNameOnScreen() async throws {
+    let apple = LocationDescription(title: "신촌역 앞", detail: "신촌로 · 노고산동 · 서울특별시")
+    var asked: [PickupPoint] = []
+    let history = FilePickupHistoryRepository(file: file, clock: ManualClock(startMillis: now), durableDescription: { point in
+      asked.append(point)
+      return apple
+    })
+    var record = demo()[0]
+    record.pickupPoint.description = LocationDescription(title: "신촌빌딩 앞", detail: "서울특별시 마포구 신촌로 90")
+    try await history.save(record)
+
+    XCTAssertEqual([record.pickupPoint], asked)
+    let recent = await history.recent(limit: 1)
+    let saved = try XCTUnwrap(recent.first)
+    XCTAssertEqual(apple, saved.pickupPoint.description)
+    XCTAssertEqual(record.pickupPoint.location, saved.pickupPoint.location)
+    XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("신촌빌딩"))
+  }
 }

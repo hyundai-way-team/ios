@@ -21,6 +21,19 @@ final class AppModelTests: XCTestCase {
     func open(_ url: URL) {}
   }
 
+  private final class StepClock: WayClock, @unchecked Sendable {
+    var millis: Int64
+
+    init(_ millis: Int64) {
+      self.millis = millis
+    }
+
+    func now() -> Int64 { millis }
+
+    @MainActor
+    func sleep(milliseconds: Int64) async throws {}
+  }
+
   private let suite = "AppModelTests"
   private var defaults: UserDefaults!
   private var historyFile: URL!
@@ -105,6 +118,23 @@ final class AppModelTests: XCTestCase {
     await model.carSession.select("demo")
     let confirm = try XCTUnwrap(host.infos.last)
     XCTAssertEqual(["출발"], confirm.buttons.map(\.title), "\(confirm)")
+  }
+
+  func testCarHome_stopsShowingAPreparedTmapPlace_aDayAfterItWasSaved() async throws {
+    let clock = StepClock(1_800_000_000_000)
+    let model = AppModel(config: AppConfig(serverURL: AppConfig.defaultServerURL, demoMode: true), defaults: defaults, historyFile: historyFile, clock: clock)
+    let station = Place(id: "tmap:1102539", name: "신촌역[2호선]", address: "서울 마포구 노고산동", location: LatLng(37.5552756, 126.9367251))
+    model.prepared.save(PickupCandidate(passenger: FakeWorld.contacts[0], place: station, pickupPoint: LatLng(37.5554, 126.937)))
+    let host = Host()
+    await model.carSession.attach(host)
+    defer { model.carSession.detach() }
+    XCTAssertEqual("신촌역[2호선]", host.homes.last?.sections.first?.items.first?.detail)
+
+    clock.millis += TmapRetention.keepMillis
+    await model.carSession.reloadHome()
+    let prepared = try XCTUnwrap(host.homes.last?.sections.first)
+    XCTAssertEqual("준비한 픽업", prepared.title)
+    XCTAssertEqual("휴대폰에서 고른 위치", prepared.items.first?.detail)
   }
 
   func testPhoneCanCancelThePickup_whenCarPlayIsGone() async throws {

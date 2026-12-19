@@ -86,7 +86,7 @@ final class TmapPlaceRepositoryTests: XCTestCase {
     let fallback = RecordingPlaces()
     let description = await repository(transport, fallback: fallback).describe(pin)
     XCTAssertEqual(LocationDescription(title: "신촌빌딩 앞", detail: "서울특별시 마포구 신촌로 90"), description)
-    XCTAssertEqual([], fallback.described)
+    try await waitUntil("Apple 지도 이름") { fallback.described == [pin] }
   }
 
   func testDescribe_wording_whenTheresNoBuildingName() {
@@ -114,7 +114,7 @@ final class TmapPlaceRepositoryTests: XCTestCase {
       description,
       "412m 떨어진 건물 이름으로 부르면 동승자가 엉뚱한 곳에 가요"
     )
-    XCTAssertEqual([], fallback.described)
+    try await waitUntil("Apple 지도 이름") { fallback.described == [pin] }
   }
 
   func testDescribe_wording_dependsOnHowFarTheRoadAddressIs() {
@@ -185,6 +185,80 @@ final class TmapPlaceRepositoryTests: XCTestCase {
     XCTAssertTrue(places.describedByTmap(described[24]))
   }
 
+  func testDurableDescription_isTheAppleMapsWording_forANameTmapGave() async throws {
+    let transport = RecordingTransport([
+      try RecordingTransport.fixture("reverse-sinchon"),
+      .status(500, Data()),
+      try RecordingTransport.fixture("error-403-invalid-key", status: 403),
+    ])
+    let fallback = RecordingPlaces()
+    let places = repository(transport, fallback: fallback)
+    func point(_ location: LatLng, _ description: LocationDescription) -> PickupPoint {
+      PickupPoint(location: location, description: description, distanceFromPlaceMeters: 40)
+    }
+
+    let fromTmap = await places.describe(pin)
+    try await waitUntil("Apple 지도 이름") { fallback.described == [pin] }
+    XCTAssertNotEqual(fallback.description, fromTmap)
+    XCTAssertEqual(fallback.description, places.durableDescription(of: point(pin, fromTmap)), "기록에는 TMAP 이 지은 이름 대신 Apple 지도 이름을 남겨요")
+
+    let elsewhere = LatLng(37.5601, 126.9501)
+    let fromApple = await places.describe(elsewhere)
+    XCTAssertEqual(fromApple, places.durableDescription(of: point(elsewhere, fromApple)))
+    let demo = LocationDescription(title: "신촌 XX 빌라 골목 입구 앞", detail: "신촌로 · 도로 북쪽(빌라 쪽) 인도")
+    XCTAssertEqual(demo, places.durableDescription(of: point(here, demo)), "TMAP 이 지은 이름이 아니면 그대로 남겨요")
+
+    _ = await places.describe(LatLng(37.5701, 126.9601))
+    _ = await places.describe(pin)
+    XCTAssertFalse(places.describedByTmap(point(pin, fromTmap)))
+    XCTAssertEqual(fallback.description, places.durableDescription(of: point(pin, fromTmap)), "같은 곳을 다시 물어 TMAP 이 답하지 못해도 예전 TMAP 이름은 남기지 않아요")
+  }
+
+  func testDurableDescription_beforeAppleMapsAnswers_isTheAppsOwnWording() async throws {
+    let slow = ManualClock()
+    let apple = SlowPlaces(clock: slow)
+    let client = TmapClient(appKey: "test-key", transport: RecordingTransport([try RecordingTransport.fixture("reverse-sinchon")]), clock: ManualClock(startMillis: seoulMillis("2026-12-20T10:00:00")), log: { _ in })
+    let places = TmapPlaceRepository(client: client, location: FakeLocation(here), fallback: apple)
+
+    let fromTmap = await places.describe(pin)
+    let point = PickupPoint(location: pin, description: fromTmap, distanceFromPlaceMeters: nil)
+    XCTAssertEqual(LocationDescription(title: "지도에서 고른 위치", detail: ""), TmapPlaceRepository.unnamedDescription)
+    XCTAssertEqual(TmapPlaceRepository.unnamedDescription, places.durableDescription(of: point))
+
+    try await waitUntil("Apple 지도 물음") { slow.pendingSleeps == 1 }
+    await slow.advance(by: 1_001)
+    try await waitUntil("Apple 지도 이름") { places.durableDescription(of: point) == apple.description }
+  }
+
+  func testHistory_keepsOnlyTheAppleMapsWording_ofAPinTmapNamed() async throws {
+    let fallback = RecordingPlaces()
+    let places = repository(RecordingTransport([try RecordingTransport.fixture("reverse-sinchon")]), fallback: fallback)
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("way-tmap-history-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = FilePickupHistoryRepository(file: file, durableDescription: { places.durableDescription(of: $0) })
+
+    let fromTmap = await places.describe(pin)
+    try await waitUntil("Apple 지도 이름") { fallback.described == [pin] }
+    let record = PickupRecord(
+      id: "pk_1",
+      passenger: Contact(id: "c1", name: "이서연", phone: "01000001234"),
+      place: nil,
+      pickupPoint: PickupPoint(location: pin, description: fromTmap, distanceFromPlaceMeters: nil),
+      boarded: true,
+      pickupLocationChanges: 0,
+      waitedSeconds: 30,
+      endedAtMillis: seoulMillis("2026-12-20T10:30:00")
+    )
+    try await history.save(record)
+
+    let saved = await history.recent(limit: 1)
+    XCTAssertEqual(fallback.description, saved.first?.pickupPoint.description)
+    XCTAssertEqual(pin, saved.first?.pickupPoint.location)
+    let text = try String(contentsOf: file, encoding: .utf8)
+    XCTAssertFalse(text.contains(fromTmap.title))
+    XCTAssertFalse(text.contains(fromTmap.detail))
+  }
+
   func testABadKey_sendsEverythingToTheFallback_withoutAskingTmapAgain() async throws {
     let transport = RecordingTransport([try RecordingTransport.fixture("error-403-invalid-key", status: 403)], otherwise: try RecordingTransport.fixture("pois-sinchon"))
     let fallback = RecordingPlaces()
@@ -220,5 +294,22 @@ final class TmapServicesTests: XCTestCase {
     XCTAssertEqual("경로 TMAP", TmapAttribution.text(routes: true, places: false))
     XCTAssertEqual("장소 TMAP", TmapAttribution.text(routes: false, places: true))
     XCTAssertNil(TmapAttribution.text(routes: false, places: false))
+  }
+}
+
+@MainActor
+private final class SlowPlaces: PlaceRepository {
+  let clock: ManualClock
+  let description = LocationDescription(title: "신촌역 앞", detail: "신촌로 · 노고산동 · 서울특별시")
+
+  init(clock: ManualClock) {
+    self.clock = clock
+  }
+
+  func search(_ query: String) async -> [Place] { [] }
+
+  func describe(_ location: LatLng) async -> LocationDescription {
+    try? await clock.sleep(milliseconds: 1_000)
+    return description
   }
 }
