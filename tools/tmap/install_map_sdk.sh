@@ -2,19 +2,55 @@
 # TMAP 지도 SDK(iOS VSM) zip 에서 앱이 쓰는 두 framework 를 꺼내 WayKit/Vendor/TmapSDK 에 놓습니다.
 #
 #     tools/tmap/install_map_sdk.sh <내려받은 [iOS_VSM]TmapSDK_3.9.zip 경로>
+#     tools/tmap/install_map_sdk.sh --remove
 #
 # - 배포(디바이스)/TMapSDK.framework 와 개발(시뮬레이터)/TMapSDK.framework 를 묶어 TMapSDK.xcframework 를 만듭니다.
 # - 배포(디바이스)/VSMSDK.xcframework 는 그대로 복사합니다.
 # - 샘플, 문서, 그 밖의 파일은 꺼내지 않고 zip 안의 것은 아무것도 실행하지 않습니다.
 # - WayKit/Vendor 는 git 에 올라가지 않습니다. SDK 는 다시 배포하지 않으므로 커밋하지 않습니다.
 #
-# 설치하거나 지운 뒤에는 Xcode 의 File > Packages > Reset Package Caches 를 한 번 누릅니다.
-# 지우려면 WayKit/Vendor/TmapSDK 폴더를 지웁니다.
+# --remove 는 WayKit/Vendor/TmapSDK 를 지워 SDK 없는 빌드로 돌아갑니다.
+#
+# WayKit/Package.swift 는 이 폴더가 있는지 보고 SDK 를 붙이는데, SwiftPM 은 Package.swift 를 읽은 결과를
+# 파일 내용만 보고 ~/Library/Caches/org.swift.swiftpm/manifests 에 기억합니다. 그래서 설치하거나 지울 때
+# 이 저장소의 WayKit/Package.swift 로 기억한 결과만 지웁니다. Xcode 를 열어 둔 채였다면
+# File > Packages > Reset Package Caches 를 한 번 누릅니다.
 set -euo pipefail
 
-if [ $# -ne 1 ]; then
+usage() {
   echo "사용법: $0 <[iOS_VSM]TmapSDK_3.9.zip 경로>" >&2
+  echo "       $0 --remove" >&2
   exit 64
+}
+
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+dest="$repo/WayKit/Vendor/TmapSDK"
+
+forget_manifest() {
+  local db="$HOME/Library/Caches/org.swift.swiftpm/manifests/manifest.db"
+  if [ ! -f "$db" ] || ! command -v sqlite3 >/dev/null; then
+    return 0
+  fi
+  # Xcode 는 /private/tmp 같은 경로를 /tmp 로 적으므로 /private 를 뗀 경로도 봅니다
+  local real where="0" path
+  real="$(cd "$repo/WayKit" && pwd -P)/Package.swift"
+  for path in "$repo/WayKit/Package.swift" "$real" "${real#/private}"; do
+    path=$(printf '%s' "\"$path\"" | sed "s/'/''/g")
+    where="$where OR instr(CAST(value AS TEXT), '$path') > 0"
+  done
+  if ! sqlite3 "$db" "DELETE FROM MANIFEST_CACHE WHERE $where;" 2>/dev/null; then
+    echo "SwiftPM 이 기억한 WayKit/Package.swift 결과를 지우지 못했습니다. Xcode 에서 File > Packages > Reset Package Caches 를 눌러 주세요." >&2
+  fi
+}
+
+[ $# -eq 1 ] || usage
+if [ "$1" = "--remove" ]; then
+  rm -rf "$dest"
+  rmdir "$repo/WayKit/Vendor" 2>/dev/null || true
+  forget_manifest
+  echo "TMAP 지도 SDK 를 지웠습니다. 픽업 준비 지도는 Apple 지도로 그립니다."
+  echo "Xcode 를 열어 두었다면 File > Packages > Reset Package Caches 를 한 번 눌러 주세요."
+  exit 0
 fi
 zip_path=$1
 if [ ! -f "$zip_path" ]; then
@@ -22,8 +58,6 @@ if [ ! -f "$zip_path" ]; then
   exit 66
 fi
 
-repo=$(cd "$(dirname "$0")/../.." && pwd)
-dest="$repo/WayKit/Vendor/TmapSDK"
 work=$(mktemp -d "${TMPDIR:-/tmp}/way-tmap-sdk.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
@@ -133,9 +167,10 @@ cp -R "$work/x/device/VSMSDK.xcframework" "$work/out/VSMSDK.xcframework"
 rm -rf "$dest"
 mkdir -p "$(dirname "$dest")"
 mv "$work/out" "$dest"
+forget_manifest
 
 echo "TMAP 지도 SDK 를 $dest 에 놓았습니다."
 for framework in "$dest"/*.xcframework; do
   echo "  $(basename "$framework"): $(/usr/libexec/PlistBuddy -c 'Print :AvailableLibraries' "$framework/Info.plist" | awk '/LibraryIdentifier/ {print $3}' | tr '\n' ' ')"
 done
-echo "Xcode 에서는 File > Packages > Reset Package Caches 를 한 번 눌러 주세요."
+echo "Xcode 를 열어 두었다면 File > Packages > Reset Package Caches 를 한 번 눌러 주세요."
