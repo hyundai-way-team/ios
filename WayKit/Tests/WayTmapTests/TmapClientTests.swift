@@ -67,7 +67,7 @@ final class TmapClientRequestTests: XCTestCase {
     XCTAssertTrue(form.contains("startName=%25EC%25B6%259C%25EB%25B0%259C&"), "빈 이름은 '출발'로 채우고 폼에서는 한 번 더 인코딩해요: \(form)")
   }
 
-  func testPoiSearch_getsWithKeywordCenterAndCount() async throws {
+  func testPoiSearch_aroundACentre_asksForTheNearestWithinTwentyKilometres() async throws {
     let transport = RecordingTransport([try RecordingTransport.fixture("pois-sinchon")])
     _ = await client(transport).searchPois(" 신촌역 & 1+1 ", center: LatLng(37.556, 126.9368), count: 8)
 
@@ -76,11 +76,13 @@ final class TmapClientRequestTests: XCTestCase {
     XCTAssertNil(sent.httpBody)
     assertSigned(sent)
     XCTAssertEqual(
-      "https://apis.openapi.sk.com/tmap/pois?version=1&searchKeyword=%EC%8B%A0%EC%B4%8C%EC%97%AD%20%26%201%2B1&searchType=all&searchtypCd=A&count=8"
-        + "&reqCoordType=WGS84GEO&resCoordType=WGS84GEO&centerLat=37.5560000&centerLon=126.9368000",
-      sent.url?.absoluteString
+      "https://apis.openapi.sk.com/tmap/pois?version=1&searchKeyword=%EC%8B%A0%EC%B4%8C%EC%97%AD%20%26%201%2B1&searchType=all"
+        + "&searchtypCd=R&radius=20&centerLat=37.5560000&centerLon=126.9368000&count=8&reqCoordType=WGS84GEO&resCoordType=WGS84GEO",
+      sent.url?.absoluteString,
+      "정확도 순(A)은 중심을 보지 않을 수 있어서 거리 순(R)과 반경으로 내 둘레를 찾아요"
     )
     XCTAssertEqual("신촌역 & 1+1", sent.queryItems["searchKeyword"])
+    XCTAssertEqual(20, TmapClient.poiRadiusKm)
   }
 
   func testPoiSearch_withoutCenter_orKeyword() async throws {
@@ -88,6 +90,8 @@ final class TmapClientRequestTests: XCTestCase {
     let tmap = client(transport)
     _ = await tmap.searchPois("신촌", center: nil)
     XCTAssertNil(transport.requests.first?.queryItems["centerLat"])
+    XCTAssertEqual("A", transport.requests.first?.queryItems["searchtypCd"], "위치를 모르면 전국에서 정확도 순으로 찾아요")
+    XCTAssertNil(transport.requests.first?.queryItems["radius"])
     XCTAssertEqual("8", transport.requests.first?.queryItems["count"])
 
     let blank = await tmap.searchPois("   ", center: nil)

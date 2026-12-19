@@ -5,8 +5,9 @@
 
 - POST /tmap/routes, POST /tmap/routes/pedestrian: 출발지와 도착지 사이에 직각으로 꺾이는 길을 만들어 줍니다.
   꺾는 곳은 turnType 12(좌)·13(우), 중간 직진은 11, 도착은 201 입니다. totalValue=2 면 합계만 줍니다.
-- GET /tmap/pois: 검색어에 '신촌'이 있으면 본보기(pois-sinchon.json)를, 아니면 centerLat/centerLon 둘레에 만든 장소를 줍니다.
-  검색어에 '없는'이 있으면 204 입니다.
+- GET /tmap/pois: 검색어에 '신촌'이 있으면 본보기(pois-sinchon.json)를, 아니면 만든 장소를 줍니다.
+  searchtypCd=R 이면 centerLat/centerLon 둘레 radius km 안의 장소만 가까운 순으로 주고, 중심이나 반경이 없으면 400 입니다.
+  searchtypCd=A(기본)는 중심을 보지 않고 서울 시청 둘레에 만든 장소를 줍니다. 검색어에 '없는'이 있으면 204 입니다.
 - GET /tmap/geo/reversegeocoding: 본보기와 같은 모양의 주소를 줍니다. 한국 밖이면 204 입니다.
 - appKey 머리글이 없으면 TMAP 과 같은 401 을 줍니다. 값은 무엇이든 받고 로그에 적지 않습니다.
   오류를 시험하려면 키를 stub-invalid(403), stub-quota(429 QUOTA_EXCEEDED), stub-throttled(429 THROTTLED),
@@ -217,6 +218,13 @@ def made_up_pois(keyword, center, count):
     return pois
 
 
+def poi_location(poi):
+    lat, lon = number(poi.get("frontLat")), number(poi.get("frontLon"))
+    if not lat or not lon:
+        lat, lon = number(poi.get("noorLat")), number(poi.get("noorLon"))
+    return lat or 0.0, lon or 0.0
+
+
 def address(lat, lon):
     cell = int(hashlib.sha256(f"{round(lat, 4)},{round(lon, 4)}".encode()).hexdigest(), 16)
     building_number = cell % 200 + 1
@@ -332,18 +340,26 @@ class Handler(BaseHTTPRequestHandler):
         if "없는" in keyword:
             return 204, None, "결과 없음"
         count = max(1, min(150, int(number((query.get("count") or ["20"])[0]) or 20)))
+        by_distance = (query.get("searchtypCd") or ["A"])[0].strip().upper() == "R"
         lat = number((query.get("centerLat") or [""])[0])
         lon = number((query.get("centerLon") or [""])[0])
-        center = (lat, lon) if lat and lon else SEOUL
-        found = None
+        radius = number((query.get("radius") or [""])[0])
+        if by_distance and (lat is None or lon is None or radius is None):
+            return 400, error_body(400, "tmap", "9401", "필수 파라미터 누락"), "거리 순에 중심·반경 없음"
+        center = (lat, lon) if by_distance else SEOUL
         if "신촌" in keyword:
             fixture = load_fixture(self.fixtures, "pois-sinchon.json")
             found = fixture["searchPoiInfo"]["pois"]["poi"] if fixture else made_up_pois(keyword, SINCHON, count)
         else:
             found = made_up_pois(keyword, center, count)
+        if by_distance:
+            placed = [(meters_between(center, poi_location(poi)), poi) for poi in found]
+            found = [poi for meters, poi in sorted(placed, key=lambda pair: pair[0]) if radius <= 0 or meters <= radius * 1000]
         found = found[:count]
+        if not found:
+            return 204, None, "반경 안에 없음"
         body = {"searchPoiInfo": {"totalCount": str(len(found)), "count": str(len(found)), "page": "1", "pois": {"poi": found}}}
-        return 200, body, f"장소 {len(found)}곳"
+        return 200, body, f"장소 {len(found)}곳" + (f" 거리 순 {radius:g}km" if by_distance else " 정확도 순")
 
     def reverse(self, query):
         lat = number((query.get("lat") or [""])[0])

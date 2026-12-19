@@ -84,6 +84,7 @@ public final class TmapClient: Sendable {
   public nonisolated static let logEveryMillis: Int64 = 60_000
   public nonisolated static let routeBodyEncoding: TmapRouteBodyEncoding = .json
   public nonisolated static let requestFormatErrorCodes = ["1100", "1101", "1006", "1007", "9401"]
+  public nonisolated static let poiRadiusKm = 20
 
   public let baseURL: URL
   public let routeBodyEncoding: TmapRouteBodyEncoding
@@ -172,15 +173,22 @@ public final class TmapClient: Sendable {
       ("version", "1"),
       ("searchKeyword", trimmed),
       ("searchType", "all"),
-      ("searchtypCd", "A"),
+    ]
+    if let center {
+      query += [
+        ("searchtypCd", "R"),
+        ("radius", String(Self.poiRadiusKm)),
+        ("centerLat", Self.coordinate(center.latitude)),
+        ("centerLon", Self.coordinate(center.longitude)),
+      ]
+    } else {
+      query.append(("searchtypCd", "A"))
+    }
+    query += [
       ("count", String(count)),
       ("reqCoordType", "WGS84GEO"),
       ("resCoordType", "WGS84GEO"),
     ]
-    if let center {
-      query.append(("centerLat", Self.coordinate(center.latitude)))
-      query.append(("centerLon", Self.coordinate(center.longitude)))
-    }
     return await call(
       .pois,
       key: .pois(keyword: trimmed, center: center.map { TmapCacheKey.cells([$0], grid: TmapCacheKey.poiCenterGridDegrees) }, count: count),

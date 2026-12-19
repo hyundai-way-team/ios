@@ -42,6 +42,14 @@ final class TmapStubServerTests: XCTestCase {
     let elsewhere = try XCTUnwrap(elsewhereAnswer.value)
     XCTAssertEqual(5, elsewhere.count)
     XCTAssertTrue(elsewhere.allSatisfy { Geo.distanceMeters(from, $0.location!) < 3_000 })
+    let distances = elsewhere.map { Geo.distanceMeters(from, $0.location!) }
+    XCTAssertEqual(distances.sorted(), distances, "거리 순으로 와요")
+
+    let busan = LatLng(35.1796, 129.0756)
+    let farAnswer = await tmap.searchPois("신촌", center: busan)
+    XCTAssertEqual(.empty, farAnswer, "20km 밖의 신촌 장소는 오지 않아요")
+    let busanAnswer = await tmap.searchPois("카페", center: busan)
+    XCTAssertTrue(try XCTUnwrap(busanAnswer.value).allSatisfy { Geo.distanceMeters(busan, $0.location!) < 3_000 })
 
     let addressAnswer = await tmap.reverseGeocode(to)
     let address = try XCTUnwrap(addressAnswer.value)
@@ -62,6 +70,27 @@ final class TmapStubServerTests: XCTestCase {
     XCTAssertGreaterThan(route.path.count, 2, "\(route.path)")
     XCTAssertGreaterThan(route.durationSeconds, 0)
     XCTAssertEqual(0, fallback.calls)
+  }
+
+  func testTheStub_ranksByAccuracyWithoutLookingAtTheCentre_unlessAskedForDistance() async throws {
+    let busan = LatLng(35.1796, 129.0756)
+    func pois(_ items: [URLQueryItem]) async throws -> (Int, [TmapPoi]) {
+      var request = URLRequest(url: stub.appendingPathComponent("tmap/pois").appending(queryItems: [URLQueryItem(name: "searchKeyword", value: "카페")] + items))
+      request.setValue("test-key", forHTTPHeaderField: "appKey")
+      let (data, response) = try await URLSession.shared.data(for: request)
+      return ((response as? HTTPURLResponse)?.statusCode ?? 0, TmapResponses.pois(data).value ?? [])
+    }
+    let centre = [URLQueryItem(name: "centerLat", value: "35.1796"), URLQueryItem(name: "centerLon", value: "129.0756")]
+
+    let (_, accuracy) = try await pois([URLQueryItem(name: "searchtypCd", value: "A")] + centre)
+    XCTAssertFalse(accuracy.isEmpty)
+    XCTAssertTrue(accuracy.allSatisfy { Geo.distanceMeters(busan, $0.location!) > 100_000 }, "정확도 순은 중심을 보지 않아요")
+
+    let (_, distance) = try await pois([URLQueryItem(name: "searchtypCd", value: "R"), URLQueryItem(name: "radius", value: "20")] + centre)
+    XCTAssertTrue(distance.allSatisfy { Geo.distanceMeters(busan, $0.location!) < 20_000 })
+
+    let (status, _) = try await pois([URLQueryItem(name: "searchtypCd", value: "R")] + centre)
+    XCTAssertEqual(400, status, "거리 순은 반경이 있어야 해요")
   }
 
   func testTheStub_wantsTheKeyHeader() async throws {

@@ -31,6 +31,8 @@ final class TmapPlaceRepositoryTests: XCTestCase {
     XCTAssertTrue(places.allSatisfy(TmapPlaceRepository.isTmap))
     let query = try XCTUnwrap(transport.requests.first).queryItems
     XCTAssertEqual("8", query["count"])
+    XCTAssertEqual("R", query["searchtypCd"])
+    XCTAssertEqual("20", query["radius"])
     XCTAssertEqual("37.5561000", query["centerLat"])
     XCTAssertEqual("126.9371000", query["centerLon"])
     XCTAssertEqual([], fallback.searched)
@@ -54,6 +56,7 @@ final class TmapPlaceRepositoryTests: XCTestCase {
     let transport = RecordingTransport([try RecordingTransport.fixture("pois-sinchon")])
     _ = await repository(transport, location: FakeLocation(nil)).search("신촌")
     XCTAssertNil(transport.requests.first?.queryItems["centerLat"])
+    XCTAssertEqual("A", transport.requests.first?.queryItems["searchtypCd"])
   }
 
   func testSearch_fallsBackWhenTmapHasNothingOrFails() async throws {
