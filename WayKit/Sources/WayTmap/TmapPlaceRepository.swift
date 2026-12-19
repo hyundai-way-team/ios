@@ -8,10 +8,12 @@ public final class TmapPlaceRepository: PlaceRepository {
   public nonisolated static let resultCount = 8
   public nonisolated static let idPrefix = "tmap:"
   public nonisolated static let nearbyAddressMeters = 30.0
+  public nonisolated static let rememberedDescriptions = 20
 
   private let client: TmapClient
   private let location: any LocationSource
   private let fallback: any PlaceRepository
+  private var tmapDescriptions: [PickupPoint] = []
 
   public init(client: TmapClient, location: any LocationSource, fallback: any PlaceRepository) {
     self.client = client
@@ -33,9 +35,27 @@ public final class TmapPlaceRepository: PlaceRepository {
 
   public func describe(_ location: LatLng) async -> LocationDescription {
     if case .found(let address) = await client.reverseGeocode(location), let description = Self.description(of: address) {
+      remember(PickupPoint(location: location, description: description, distanceFromPlaceMeters: nil))
       return description
     }
+    forget(location)
     return await fallback.describe(location)
+  }
+
+  public func describedByTmap(_ point: PickupPoint) -> Bool {
+    tmapDescriptions.contains { $0.location == point.location && $0.description == point.description }
+  }
+
+  private func remember(_ point: PickupPoint) {
+    forget(point.location)
+    tmapDescriptions.append(point)
+    if tmapDescriptions.count > Self.rememberedDescriptions {
+      tmapDescriptions.removeFirst(tmapDescriptions.count - Self.rememberedDescriptions)
+    }
+  }
+
+  private func forget(_ location: LatLng) {
+    tmapDescriptions.removeAll { $0.location == location }
   }
 
   public nonisolated static func place(_ poi: TmapPoi) -> Place? {

@@ -21,5 +21,15 @@ public enum TmapServices {
 
 public enum TmapAttribution {
   public static let places = "장소 TMAP"
+  public static let routes = "경로 TMAP"
   public static let routesAndPlaces = "경로·장소 TMAP"
+
+  public static func text(routes: Bool, places: Bool) -> String? {
+    switch (routes, places) {
+    case (true, true): routesAndPlaces
+    case (true, false): Self.routes
+    case (false, true): Self.places
+    case (false, false): nil
+    }
+  }
 }

@@ -143,6 +143,48 @@ final class TmapPlaceRepositoryTests: XCTestCase {
     }
   }
 
+  func testDescribedByTmap_onlyForTheWordingTmapGaveForThatSpot() async throws {
+    let transport = RecordingTransport([
+      try RecordingTransport.fixture("reverse-sinchon"),
+      .status(500, Data()),
+      try RecordingTransport.fixture("error-403-invalid-key", status: 403),
+    ])
+    let fallback = RecordingPlaces()
+    let places = repository(transport, fallback: fallback)
+    func point(_ location: LatLng, _ description: LocationDescription) -> PickupPoint {
+      PickupPoint(location: location, description: description, distanceFromPlaceMeters: nil)
+    }
+
+    let fromTmap = await places.describe(pin)
+    XCTAssertTrue(places.describedByTmap(point(pin, fromTmap)))
+    XCTAssertFalse(places.describedByTmap(point(pin, fallback.description)))
+    XCTAssertFalse(places.describedByTmap(point(LatLng(37.56, 126.95), fromTmap)))
+
+    let elsewhere = LatLng(37.5601, 126.9501)
+    let fromApple = await places.describe(elsewhere)
+    XCTAssertEqual(fallback.description, fromApple)
+    XCTAssertFalse(places.describedByTmap(point(elsewhere, fromApple)), "TMAP 이 답하지 못해 Apple 지도가 부른 이름이에요")
+
+    _ = await places.describe(LatLng(37.5701, 126.9601))
+    let afterBadKey = await places.describe(pin)
+    XCTAssertEqual(fallback.description, afterBadKey)
+    XCTAssertFalse(places.describedByTmap(point(pin, fromTmap)), "키가 막힌 뒤에는 같은 곳도 TMAP 이 부른 이름이 아니에요")
+  }
+
+  func testDescribedByTmap_remembersOnlyTheLastFewSpots() async throws {
+    let transport = RecordingTransport(otherwise: try RecordingTransport.fixture("reverse-sinchon"))
+    let places = repository(transport)
+    let spots = (0..<(TmapPlaceRepository.rememberedDescriptions + 5)).map { LatLng(37.55 + Double($0) * 0.001, 126.94) }
+    var described: [PickupPoint] = []
+    for spot in spots {
+      described.append(PickupPoint(location: spot, description: await places.describe(spot), distanceFromPlaceMeters: nil))
+    }
+    XCTAssertEqual(20, TmapPlaceRepository.rememberedDescriptions)
+    XCTAssertFalse(places.describedByTmap(described[4]))
+    XCTAssertTrue(places.describedByTmap(described[5]))
+    XCTAssertTrue(places.describedByTmap(described[24]))
+  }
+
   func testABadKey_sendsEverythingToTheFallback_withoutAskingTmapAgain() async throws {
     let transport = RecordingTransport([try RecordingTransport.fixture("error-403-invalid-key", status: 403)], otherwise: try RecordingTransport.fixture("pois-sinchon"))
     let fallback = RecordingPlaces()
@@ -170,8 +212,13 @@ final class TmapServicesTests: XCTestCase {
     XCTAssertEqual(TmapClient.defaultBaseURL, TmapServices.make(appKey: "test-key", baseURL: URL(string: "localhost:8790"))?.baseURL)
   }
 
-  func testAttribution() {
+  func testAttribution_namesOnlyTheTmapDataOnScreen() {
     XCTAssertEqual("장소 TMAP", TmapAttribution.places)
+    XCTAssertEqual("경로 TMAP", TmapAttribution.routes)
     XCTAssertEqual("경로·장소 TMAP", TmapAttribution.routesAndPlaces)
+    XCTAssertEqual("경로·장소 TMAP", TmapAttribution.text(routes: true, places: true))
+    XCTAssertEqual("경로 TMAP", TmapAttribution.text(routes: true, places: false))
+    XCTAssertEqual("장소 TMAP", TmapAttribution.text(routes: false, places: true))
+    XCTAssertNil(TmapAttribution.text(routes: false, places: false))
   }
 }
