@@ -82,6 +82,7 @@ public struct TmapAddress: Hashable, Sendable {
   public let roadName: String
   public let buildingIndex: String
   public let buildingName: String
+  public let mappingDistance: Double?
 
   public init(
     full: String = "",
@@ -93,7 +94,8 @@ public struct TmapAddress: Hashable, Sendable {
     bunji: String = "",
     roadName: String = "",
     buildingIndex: String = "",
-    buildingName: String = ""
+    buildingName: String = "",
+    mappingDistance: Double? = nil
   ) {
     self.full = full
     self.cityDo = cityDo
@@ -105,6 +107,7 @@ public struct TmapAddress: Hashable, Sendable {
     self.roadName = roadName
     self.buildingIndex = buildingIndex
     self.buildingName = buildingName
+    self.mappingDistance = mappingDistance
   }
 
   public var road: String? {
@@ -239,7 +242,8 @@ enum TmapParse {
       bunji: info.bunji ?? "",
       roadName: info.roadName ?? "",
       buildingIndex: info.buildingIndex ?? "",
-      buildingName: info.buildingName ?? ""
+      buildingName: info.buildingName ?? "",
+      mappingDistance: info.mappingDistance
     )
     return address.isEmpty ? .empty : .found(address)
   }
@@ -473,9 +477,10 @@ struct AddressResponse: Decodable {
     let roadName: String?
     let buildingIndex: String?
     let buildingName: String?
+    let mappingDistance: Double?
 
     enum CodingKeys: String, CodingKey {
-      case fullAddress, city_do, gu_gun, eup_myun, legalDong, ri, bunji, roadName, buildingIndex, buildingName
+      case fullAddress, city_do, gu_gun, eup_myun, legalDong, ri, bunji, roadName, buildingIndex, buildingName, mappingDistance
     }
 
     init(from decoder: any Decoder) throws {
@@ -490,6 +495,7 @@ struct AddressResponse: Decodable {
       roadName = c.lenientString(.roadName)
       buildingIndex = c.lenientString(.buildingIndex)
       buildingName = c.lenientString(.buildingName)
+      mappingDistance = c.lenientDouble(.mappingDistance)
     }
   }
 }

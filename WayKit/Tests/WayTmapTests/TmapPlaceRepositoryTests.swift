@@ -105,6 +105,35 @@ final class TmapPlaceRepositoryTests: XCTestCase {
     XCTAssertNil(TmapPlaceRepository.description(of: TmapAddress(full: "서울특별시", cityDo: "서울특별시")))
   }
 
+  func testDescribe_aRoadAddressFoundFarAway_isNotUsedForTheTitle() async throws {
+    let transport = RecordingTransport([try RecordingTransport.fixture("reverse-extended")])
+    let fallback = RecordingPlaces()
+    let description = await repository(transport, fallback: fallback).describe(pin)
+    XCTAssertEqual(
+      LocationDescription(title: "망원동 205-1 앞", detail: "서울특별시 마포구 망원동 205-1"),
+      description,
+      "412m 떨어진 건물 이름으로 부르면 동승자가 엉뚱한 곳에 가요"
+    )
+    XCTAssertEqual([], fallback.described)
+  }
+
+  func testDescribe_wording_dependsOnHowFarTheRoadAddressIs() {
+    func address(_ mappingDistance: Double?, lot: Bool = true) -> TmapAddress {
+      TmapAddress(
+        cityDo: "서울특별시", guGun: "마포구", legalDong: lot ? "노고산동" : "", bunji: lot ? "31-10" : "",
+        roadName: "신촌로", buildingIndex: "90", buildingName: "신촌빌딩", mappingDistance: mappingDistance
+      )
+    }
+    XCTAssertEqual(30, TmapPlaceRepository.nearbyAddressMeters)
+    let near = LocationDescription(title: "신촌빌딩 앞", detail: "서울특별시 마포구 신촌로 90")
+    let far = LocationDescription(title: "노고산동 31-10 앞", detail: "서울특별시 마포구 노고산동 31-10")
+    XCTAssertEqual(near, TmapPlaceRepository.description(of: address(nil)))
+    XCTAssertEqual(near, TmapPlaceRepository.description(of: address(12.5)))
+    XCTAssertEqual(near, TmapPlaceRepository.description(of: address(30)))
+    XCTAssertEqual(far, TmapPlaceRepository.description(of: address(30.1)))
+    XCTAssertNil(TmapPlaceRepository.description(of: address(412, lot: false)), "번지도 없으면 Apple 지도에 물어요")
+  }
+
   func testDescribe_fallsBackWhenTmapHasNoAddress() async throws {
     for reply in [RecordingTransport.Reply.status(204, Data()), RecordingTransport.json(#"{"addressInfo":{"city_do":"서울특별시","fullAddress":"서울특별시"}}"#), .failure(.timedOut)] {
       let fallback = RecordingPlaces()

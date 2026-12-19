@@ -14,5 +14,6 @@
 | `pedestrian-route.json` | 보행자 경로 문서의 속성 이름으로 만든 신촌 길(doc-derived). 좌표와 거리는 지어낸 값입니다 |
 | `pois-sinchon.json` | 장소 통합 검색 문서의 `searchPoiInfo` 모양(doc-derived). 좌표는 글자로 옵니다. 둘째 장소는 `frontLat`이 `0.0`이라 중심 좌표를 씁니다 |
 | `reverse-sinchon.json` | Reverse Geocoding 문서의 `addressInfo` 모양, `addressType=A10`(doc-derived). 건물 이름은 지어낸 값입니다 |
+| `reverse-extended.json` | 같은 모양에서 점에 도로명 주소가 없어 TMAP이 1km 안의 도로명 주소를 찾아 준 경우(`newAddressExtend` 기본값 Y, doc-derived). `mappingDistance`가 412m이고 이름과 번지는 지어낸 값입니다 |
 
 204(결과 없음)는 본문이 없어서 파일을 두지 않고 시험 안에서 만듭니다.

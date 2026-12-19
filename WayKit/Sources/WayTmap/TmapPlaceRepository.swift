@@ -7,6 +7,7 @@ public final class TmapPlaceRepository: PlaceRepository {
   public nonisolated static let minQueryLength = 2
   public nonisolated static let resultCount = 8
   public nonisolated static let idPrefix = "tmap:"
+  public nonisolated static let nearbyAddressMeters = 30.0
 
   private let client: TmapClient
   private let location: any LocationSource
@@ -43,6 +44,10 @@ public final class TmapPlaceRepository: PlaceRepository {
   }
 
   public nonisolated static func description(of address: TmapAddress) -> LocationDescription? {
+    guard (address.mappingDistance ?? 0) <= nearbyAddressMeters else {
+      guard let lot = address.lot, let lotAddress = address.lotAddress else { return nil }
+      return LocationDescription(title: "\(lot) 앞", detail: lotAddress)
+    }
     let building = address.buildingName.trimmingCharacters(in: .whitespaces)
     guard let spot = [building, address.road ?? "", address.lot ?? ""].first(where: { !$0.isEmpty }) else { return nil }
     let lastOfFull = address.full.split(separator: ",").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""

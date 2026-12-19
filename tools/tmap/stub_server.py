@@ -9,6 +9,7 @@
   searchtypCd=R 이면 centerLat/centerLon 둘레 radius km 안의 장소만 가까운 순으로 주고, 중심이나 반경이 없으면 400 입니다.
   searchtypCd=A(기본)는 중심을 보지 않고 서울 시청 둘레에 만든 장소를 줍니다. 검색어에 '없는'이 있으면 204 입니다.
 - GET /tmap/geo/reversegeocoding: 본보기와 같은 모양의 주소를 줍니다. 한국 밖이면 204 입니다.
+  네 칸 중 한 칸은 점에 도로명 주소가 없어 TMAP 이 1km 안에서 찾아 준 것처럼 mappingDistance 가 150m 넘는 도로명 주소를 줍니다.
 - appKey 머리글이 없으면 TMAP 과 같은 401 을 줍니다. 값은 무엇이든 받고 로그에 적지 않습니다.
   오류를 시험하려면 키를 stub-invalid(403), stub-quota(429 QUOTA_EXCEEDED), stub-throttled(429 THROTTLED),
   stub-slow(5초 뒤 답)로 줍니다.
@@ -230,6 +231,8 @@ def address(lat, lon):
     building_number = cell % 200 + 1
     bunji = f"{cell % 90 + 1}-{cell % 7 + 1}"
     building = f"스텁빌딩 {building_number}" if building_number % 3 else ""
+    far = cell % 4 == 0
+    mapping_distance = 150 + cell % 600 if far else cell % 20
     return {"addressInfo": {
         "fullAddress": f"서울특별시 스텁구 스텁동,서울특별시 스텁구 스텁동 {bunji},서울특별시 스텁구 스텁로 {building_number}",
         "addressKey": "",
@@ -247,7 +250,7 @@ def address(lat, lon):
         "roadName": "스텁로",
         "buildingIndex": str(building_number),
         "buildingName": building,
-        "mappingDistance": "0.0",
+        "mappingDistance": f"{mapping_distance:.1f}",
         "roadCode": "",
     }}
 

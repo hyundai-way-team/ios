@@ -72,6 +72,27 @@ final class TmapStubServerTests: XCTestCase {
     XCTAssertEqual(0, fallback.calls)
   }
 
+  func testTheStub_sometimesFindsTheRoadAddressFarAway_andThePickupTitleThenUsesTheLot() async throws {
+    let tmap = try XCTUnwrap(TmapServices.make(appKey: "test-key", baseURL: stub))
+    var near = 0
+    var far = 0
+    for step in 0..<24 {
+      let answer = await tmap.reverseGeocode(LatLng(37.5560 + Double(step) * 0.0003, 126.9370))
+      let address = try XCTUnwrap(answer.value)
+      let title = try XCTUnwrap(TmapPlaceRepository.description(of: address)).title
+      let distance = try XCTUnwrap(address.mappingDistance)
+      if distance > TmapPlaceRepository.nearbyAddressMeters {
+        far += 1
+        XCTAssertEqual("\(try XCTUnwrap(address.lot)) 앞", title)
+      } else {
+        near += 1
+        XCTAssertNotEqual("\(address.lot ?? "") 앞", title)
+      }
+    }
+    XCTAssertGreaterThan(near, 0)
+    XCTAssertGreaterThan(far, 0)
+  }
+
   func testTheStub_ranksByAccuracyWithoutLookingAtTheCentre_unlessAskedForDistance() async throws {
     let busan = LatLng(35.1796, 129.0756)
     func pois(_ items: [URLQueryItem]) async throws -> (Int, [TmapPoi]) {

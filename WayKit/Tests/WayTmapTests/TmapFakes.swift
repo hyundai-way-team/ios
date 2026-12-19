@@ -17,6 +17,7 @@ enum TmapFixtures {
     "pedestrian-route",
     "pois-sinchon",
     "reverse-sinchon",
+    "reverse-extended",
     "error-400-2902",
     "error-401-unauthorized",
     "error-403-invalid-key",

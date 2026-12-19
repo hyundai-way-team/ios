@@ -122,7 +122,7 @@ final class TmapFixtureTests: XCTestCase {
         XCTAssertNotNil(TmapResponses.route(data).value, name)
       case "pois-sinchon":
         XCTAssertNotNil(TmapResponses.pois(data).value, name)
-      case "reverse-sinchon":
+      case let address where address.hasPrefix("reverse-"):
         XCTAssertNotNil(TmapResponses.address(data).value, name)
       default:
         let error = try XCTUnwrap(TmapErrorBody.parse(data), name)
@@ -201,6 +201,12 @@ final class TmapFixtureTests: XCTestCase {
     XCTAssertEqual("노고산동 31-10", address.lot)
     XCTAssertEqual("서울특별시 마포구 신촌로 90", address.roadAddress)
     XCTAssertEqual("서울특별시 마포구 노고산동 31-10", address.lotAddress)
+    XCTAssertEqual(0, address.mappingDistance)
+
+    let extended = try XCTUnwrap(TmapResponses.address(try TmapFixtures.data("reverse-extended")).value)
+    XCTAssertEqual(412, extended.mappingDistance)
+    XCTAssertEqual("마포나루길 467", extended.road)
+    XCTAssertEqual("망원동 205-1", extended.lot)
   }
 
   func testNumbers_mayComeAsNumbersOrNumericStrings() throws {
