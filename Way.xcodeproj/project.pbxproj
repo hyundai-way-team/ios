@@ -10,6 +10,7 @@
 		B10000000000000000000052 /* WayKit in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000051 /* WayKit */; };
 		B10000000000000000000054 /* WayPassenger in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000053 /* WayPassenger */; };
 		B1000000000000000000007A /* WayPassenger in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000079 /* WayPassenger */; };
+		B1000000000000000000007C /* WayTmapMap in Frameworks */ = {isa = PBXBuildFile; productRef = B1000000000000000000007B /* WayTmapMap */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,6 +60,7 @@
 			files = (
 				B10000000000000000000052 /* WayKit in Frameworks */,
 				B10000000000000000000054 /* WayPassenger in Frameworks */,
+				B1000000000000000000007C /* WayTmapMap in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -139,6 +141,7 @@
 			packageProductDependencies = (
 				B10000000000000000000051 /* WayKit */,
 				B10000000000000000000053 /* WayPassenger */,
+				B1000000000000000000007B /* WayTmapMap */,
 			);
 			productName = Way;
 			productReference = B10000000000000000000004 /* Way.app */;
@@ -513,6 +516,10 @@
 		B10000000000000000000079 /* WayPassenger */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = WayPassenger;
+		};
+		B1000000000000000000007B /* WayTmapMap */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = WayTmapMap;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

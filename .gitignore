@@ -6,3 +6,4 @@ DerivedData/
 .swiftpm/
 Config/Local.xcconfig
 Config/Secrets.xcconfig
+WayKit/Vendor/

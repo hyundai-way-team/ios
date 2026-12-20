@@ -14,10 +14,11 @@
 | `WayKit` `WayData` | URLSession 서버 API, 동승자 상태 WebSocket, 지난 픽업 파일과 TMAP 장소를 24시간 뒤 빼는 규칙(`TmapRetention`), 휴대폰 위치로 남은 시간을 어림하는 `PhoneNavigator`, 데모용 가짜 서버와 모의 주행 |
 | `WayKit` `WayCarScreens` | 차 화면 흐름(첫 화면 → 확인 → 출발 → 픽업 화면)과 다시 그리기 규칙. CarPlay 없이 테스트합니다 |
 | `WayKit` `WayTmap` | TMAP REST 클라이언트(장소 검색, 주소 찾기, 차·도보 경로), 기기 하루 몫, 메모리 기억, TMAP 장소 검색(`TmapPlaceRepository`)과 남은 시간·길 어림(`TmapRouteEstimator`). 앱만 링크하고 App Clip은 링크하지 않습니다 |
+| `WayKit` `WayTmapMap` | 픽업 준비 화면의 TMAP 지도(`TmapPickupMap`)와 언제 Apple 지도로 돌아갈지 기억하는 `TmapMapSession`. TMAP 지도 SDK를 넣었을 때만 SDK를 링크하고, 없으면 비어 있습니다. 앱만 링크합니다([TMAP 지도 SDK](#tmap-지도-sdk)) |
 | `WayKit` `WayPassenger` · `WayPassengerUI` | 동승자 링크 읽기, 동승자 화면 상태와 실시간 연결, 곧 도착·도착 알림, APNs 등록, SwiftUI 동승자 화면. App Clip과 앱이 함께 씁니다 |
 | `WayClip` | 동승자 App Clip([동승자 App Clip](#동승자-app-clip)) |
 | `Way/CarPlay` | 위 화면 내용을 CarPlay 템플릿(목록·정보·알림)으로 보여 줍니다 |
-| `Way/Phone` · `Way/Platform` | 연락처 고르기, 장소 검색(TMAP, 없으면 Apple 지도), 픽업 준비(지도에 TMAP 길 선), 위치·알림 권한, 문자 작성 화면, 한국어 음성 안내 |
+| `Way/Phone` · `Way/Platform` | 연락처 고르기, 장소 검색(TMAP, 없으면 Apple 지도), 픽업 준비(TMAP 지도 SDK가 있으면 TMAP 지도, 없으면 Apple 지도에 TMAP 길 선), 위치·알림 권한, 문자 작성 화면, 한국어 음성 안내 |
 
 ## 실행 방법
 
@@ -35,13 +36,13 @@ open Way.xcodeproj
 
 ## TMAP
 
-키가 있으면 장소 검색, 픽업 위치 주소, 차 경로와 남은 시간을 TMAP에 먼저 묻습니다. 키가 없거나 TMAP이 답하지 못하면 전과 같이 Apple 지도, WAY 서버, 직선 어림을 씁니다. 지도는 그대로 Apple 지도(MapKit)이고, TMAP 자료를 그 위에 그립니다.
+키가 있으면 장소 검색, 픽업 위치 주소, 차 경로와 남은 시간을 TMAP에 먼저 묻습니다. 키가 없거나 TMAP이 답하지 못하면 전과 같이 Apple 지도, WAY 서버, 직선 어림을 씁니다. 픽업 준비 화면의 지도는 TMAP 지도 SDK를 넣고 빌드했을 때만 TMAP 지도이고([TMAP 지도 SDK](#tmap-지도-sdk)), 그 밖에는 전과 같이 Apple 지도(MapKit) 위에 TMAP 자료를 그립니다.
 
 - **장소 검색과 주소:** 검색은 두 글자부터 합니다. 현재 위치를 알면 20km 안에서 가까운 순으로 8곳을 보여 줍니다(`searchtypCd=R`). 위치를 모르면 전국에서 정확도 순으로 찾습니다. 입력이 멈추고 0.3초 뒤에 묻습니다. 목록에는 도로명 주소를, 없으면 번지까지 적은 지번 주소를 보여 줍니다. 픽업 위치 이름은 건물 이름이 있으면 "<건물> 앞", 없으면 도로명과 건물 번호, 그것도 없으면 지번으로 씁니다. 그 점에 도로명 주소가 없어 TMAP이 30m 넘게 떨어진 도로명 주소를 찾아 주면(`mappingDistance`) 건물과 도로 이름은 쓰지 않고 지번으로 씁니다. TMAP이 답하지 못하면 Apple 지도(MKLocalSearch, CLGeocoder)로 찾습니다. 픽업 위치 이름은 지난 픽업 기록에 남길 이름을 얻으려고 Apple 지도에도 같이 묻습니다(아래 약관).
 - **남은 시간과 길:** 픽업 준비 화면의 "지금 출발하면 약 N분", CarPlay 확인 화면의 도착 예정, 운전 중 남은 시간, 탑승 뒤 목적지 도착 예정이 모두 `TmapRouteEstimator`를 거칩니다. TMAP 자동차 경로를 3.5초까지 기다리고, 답이 없으면 서버 `GET /api/routes/car`를 8초까지 기다립니다. 그것도 안 되면 직선 어림(직선 거리의 1.3배, 초속 7m)을 씁니다. 운전 중에는 TMAP이 답하는 동안 2분마다 다시 묻고, 그 사이에는 다가간 만큼 줄여서 씁니다. TMAP이 답하지 못해 서버가 답하는 동안은 키가 없을 때처럼 60초마다 묻습니다.
-- **픽업 지도의 선:** TMAP 자동차 경로를 받았을 때만 현재 위치에서 픽업 위치까지 파란 선을 그립니다. 서버 답과 직선 어림은 두 점뿐이라 선을 긋지 않고, 데모 모드의 모의 주행 길도 긋지 않습니다. 그래서 키가 없거나 데모 모드이면 지도는 전과 같습니다.
-- **출처 표시:** 픽업 지도와 그 아래 줄에 TMAP 자료가 있을 때만 지도 오른쪽 아래에 적습니다. TMAP 길과 TMAP 장소나 픽업 위치 이름이 함께 있으면 "경로·장소 TMAP", 길만 있으면 "경로 TMAP", 장소나 이름만 있으면 "장소 TMAP"입니다. 키가 있어도 TMAP이 답하지 못해 Apple 지도와 서버 답을 쓰면 적지 않습니다. Apple 지도 표시는 왼쪽 아래에 그대로 있습니다. 검색 목록에 TMAP 장소가 있으면 목록 아래에 "장소 TMAP"을 적습니다.
-- **TMAP을 부르지 않는 곳:** 데모 모드와 동승자 App Clip입니다. App Clip은 `WayTmap`을 링크하지 않고 키도 받지 않습니다. CarPlay는 지도 없이 글자 화면 그대로이고, 남은 시간만 위 순서로 받습니다.
+- **픽업 지도의 선:** TMAP 자동차 경로를 받았을 때만 현재 위치에서 픽업 위치까지 파란 선을 그립니다. 서버 답과 직선 어림은 두 점뿐이라 선을 긋지 않고, 데모 모드의 모의 주행 길도 긋지 않습니다. 그래서 키가 없거나 데모 모드이면 지도는 전과 같습니다. TMAP 지도로 그릴 때도 같은 조건으로 같은 선을 긋습니다.
+- **출처 표시:** 픽업 지도와 그 아래 줄에 TMAP 자료가 있을 때만 지도 오른쪽 아래에 적습니다. TMAP 길과 TMAP 장소나 픽업 위치 이름이 함께 있으면 "경로·장소 TMAP", 길만 있으면 "경로 TMAP", 장소나 이름만 있으면 "장소 TMAP"입니다. 키가 있어도 TMAP이 답하지 못해 Apple 지도와 서버 답을 쓰면 적지 않습니다. Apple 지도 표시는 왼쪽 아래에 그대로 있고, TMAP 지도로 그릴 때는 그 자리에 SDK가 그리는 TMAP 로고가 있습니다. 검색 목록에 TMAP 장소가 있으면 목록 아래에 "장소 TMAP"을 적습니다.
+- **TMAP을 부르지 않는 곳:** 데모 모드와 동승자 App Clip입니다. App Clip은 `WayTmap`과 TMAP 지도 SDK를 링크하지 않고 키도 받지 않습니다. CarPlay는 지도 없이 글자 화면 그대로이고, 남은 시간만 위 순서로 받습니다.
 - **TMAP이 답하지 못할 때:** 결과가 없을 때(204), 경로가 없을 때(400), 연결이 안 되거나 3.5초 넘게 걸릴 때, 서버 오류(5xx)일 때는 바로 다음 방법으로 넘어갑니다. 경로 합계가 무한대이거나 5,000km, 10일을 넘는 답도 읽지 못한 것으로 보고 넘어갑니다. 경로의 400은 오류 코드를 로그에 남깁니다. 그중 요청 형식 오류(1100, 1101, 1006, 1007, 9401)는 길 없음으로 기억하지 않습니다. 401이나 403을 받으면 앱을 다시 켤 때까지 TMAP을 부르지 않습니다. 429 `QUOTA_EXCEEDED`를 받으면 그 기능만 한국 시간 자정까지 쉬고, 429 `THROTTLED`면 2초 쉽니다. 쉬는 동안에도 다음 방법으로 답합니다.
 - **아껴 쓰기:** 기기 한 대가 한국 날짜로 하루에 경로 300번(한꺼번에 30번), 장소 검색 2,000번, 주소 찾기 2,000번까지만 부릅니다. 같은 물음의 답은 메모리에만 잠깐 둡니다(경로 60초, 장소와 주소 10분, 200개까지). 경로는 차 위치를 약 50m, 픽업 위치를 약 5m 칸으로 묶어 같은 물음으로 봅니다. 그래서 핀을 옮기면 새로 묻습니다. 픽업 준비 화면, CarPlay 확인 화면, 탑승 뒤 목적지의 미리 보기는 경로 몫 30번 가운데 10번을 남겨 두고 씁니다. 핀을 여러 번 옮겨도 운전 중에 다시 묻는 몫은 남습니다. 로그에는 키와 좌표를 적지 않습니다.
 - **약관:** TMAP 약관은 받은 데이터를 저장한 뒤 24시간 넘게 쓰지 못하게 합니다. TMAP 응답은 메모리에만 잠깐 기억합니다(경로 60초, 장소와 주소 10분). 기기와 서버에 남는 TMAP 자료는 아래와 같습니다.
@@ -56,6 +57,28 @@ open Way.xcodeproj
 - **응답 본보기:** `WayKit/Tests/WayTmapTests/Fixtures/tmap`에 있습니다. 실제로 받은 것은 403 하나이고 나머지는 문서를 보고 만들었습니다. 파일마다 출처를 그 폴더의 README에 적었습니다.
 
 iPhone과 CarPlay에서 `tmap://` 스킴이 TMAP 길안내를 여는지는 TMAP 앱이 있는 실제 기기가 있어야 해서 아직 확인하지 못했습니다. 실제 키로 TMAP REST를 불러 보지도 않았습니다. 특히 경로 요청 본문은 지금 문서대로 JSON으로 보내는데, 예전 예시는 form이었습니다. 실제 키로 확인한 뒤 바꿔야 하면 `TmapClient.routeBodyEncoding` 한 곳만 바꿉니다. 형식이 틀리면 TMAP이 400 1101 같은 코드를 주고, 그 코드가 로그(`tmap` 분류)에 남습니다. 장소 검색이 `searchtypCd=R`과 반경 20km로 내 둘레를 가까운 순으로 주는지, 주소 찾기의 `mappingDistance`가 m 단위인지도 실제 키로 확인해야 합니다. TMAP 경로의 회전 지점은 읽어 두지만 iPhone과 CarPlay 화면에는 아직 보여 주지 않습니다.
+
+### TMAP 지도 SDK
+
+픽업 준비 화면의 지도는 TMAP 지도 SDK(iOS VSM, 3.9에서 확인)를 넣고 빌드하면 TMAP 지도로 그립니다. SDK는 git에 올리지 않습니다. 받은 zip 안에 다시 배포해도 된다는 조건이 없고(`doc/readme.txt`는 온라인 안내서 링크뿐입니다), 그래서 개발자마다 직접 받아 넣습니다. SDK를 넣지 않은 빌드(GitHub Actions, SDK가 없는 개발자)는 전과 똑같이 빌드되고 Apple 지도를 씁니다.
+
+1. TMAP API 사이트의 iOS SDK(VSM) 안내에서 SDK zip을 내려받습니다. 아래 예의 파일 이름은 받은 이름으로 바꿉니다.
+2. 저장소 맨 위에서 설치 스크립트를 돌립니다.
+   ```bash
+   tools/tmap/install_map_sdk.sh ~/Downloads/TmapSDK.zip
+   ```
+   zip에서 `배포(디바이스)/TMapSDK.framework`와 `개발(시뮬레이터)/TMapSDK.framework`를 묶어 `TMapSDK.xcframework`를 만들고, `VSMSDK.xcframework`를 복사해 git에 올라가지 않는 `WayKit/Vendor/TmapSDK`에 둡니다. 샘플과 문서는 꺼내지 않고 zip 안의 것은 아무것도 실행하지 않습니다. zip의 한글 폴더 이름은 UTF-8과 CP949를 모두 읽습니다.
+3. Xcode를 열어 둔 채였다면 File > Packages > Reset Package Caches를 한 번 누릅니다. `WayKit/Package.swift`는 이 폴더가 있을 때만 SDK를 바이너리 타깃으로 붙이는데, SwiftPM이 Package.swift를 읽은 결과를 파일 내용만 보고 `~/Library/Caches/org.swift.swiftpm/manifests`에 기억하기 때문입니다. 새 DerivedData로 빌드해도 이 기억은 남습니다. 스크립트가 이 저장소의 `WayKit/Package.swift`로 기억한 결과는 지워 두므로 `xcodebuild`와 `swift`는 바로 새 상태를 봅니다. SDK가 있으면 `WAY_TMAP_MAP_SDK`를 정의해서, 같은 DerivedData에서도 `WayTmapMap`을 다시 컴파일합니다.
+4. 빼려면 `tools/tmap/install_map_sdk.sh --remove`를 돌리고 3과 같이 합니다.
+
+- **어디에 들어가나:** `Way` 앱만 `WayTmapMap`을 링크하고, 빌드하면 `Way.app/Frameworks`에 `TMapSDK.framework`와 `VSMSDK.framework`가 들어가 서명됩니다. 동승자 App Clip(`WayClip`)은 `WayPassenger`만 링크해서 SDK가 들어가지 않습니다. CarPlay 화면도 그대로입니다.
+- **TMAP 지도를 쓰는 때:** SDK가 들어 있고, `TMAP_APP_KEY`가 비어 있지 않고, 데모 모드가 아닐 때만입니다. 지도에는 Apple 지도 때와 같이 "픽업 위치" 핀, TMAP 경로일 때만 파란 선, 누른 곳으로 핀 옮기기, 장소를 고르면 핀을 가운데 두고 남북·동서 400m를 보여 주는 카메라, 오른쪽 아래 출처 표시가 있습니다. TMAP 로고는 왼쪽 아래에 둡니다.
+- **Apple 지도로 돌아가는 때:** SDK가 키 인증에 실패했다고 알리거나(`SKTMapApikeyFailed`), 키를 넣은 뒤 5초 안에 지도가 다 뜨지 않으면(`mapViewDidFinishLoadingMap`) 바로 Apple 지도로 바꿉니다. 한 번 실패하면 앱을 다시 켤 때까지 TMAP 지도를 다시 띄우지 않고, 로그(`tmap` 분류)에 까닭을 한 줄 남깁니다. 키는 로그에 적지 않습니다. 지도가 뜨기 전에 화면을 떠나면 실패로 보지 않습니다.
+- **하루 몫:** TMAP 지도 표시는 하루 100,000건까지 무료입니다. 픽업 준비 화면에서 핀이 보일 때마다 지도를 새로 띄웁니다. 앱은 이 몫을 기기에서 세지 않고, 몫을 넘겨 인증이 실패하면 위와 같이 Apple 지도로 돌아갑니다.
+- **Swift 버전:** SDK 3.9는 Xcode 27.1(Swift 6.4)로 만들어져 swiftinterface에 모듈 선택자(`TMapSDK::TMapShape`)를 씁니다. 이 저장소가 쓰는 Xcode 26.2(Swift 6.2)는 이 문법을 읽지 못해서, 설치 스크립트가 예전 컴파일러가 쓰던 점 표기(`TMapSDK.TMapShape`)로 바꿔 둡니다. 바이너리는 그대로입니다.
+- **CI와 Intel 맥:** GitHub Actions(`macos-26-intel`)는 SDK 없이 빌드합니다. 시뮬레이터용 SDK에는 x86_64도 들어 있어 Intel 맥에서도 SDK를 넣고 시뮬레이터 빌드를 할 수 있습니다.
+
+SDK를 넣은 빌드를 iPhone 17 시뮬레이터(iOS 26.2)에서 가짜 키(`test-key`)로 띄워, SDK가 SK 인증 서버(`apis.openapi.sk.com/tmap/auth/vector/ios`)에서 실패를 받고 픽업 준비 지도가 Apple 지도로 바뀌며, 다시 들어가도 인증을 다시 묻지 않는 것까지 확인했습니다. 실제 키가 없어 TMAP 지도가 다 뜬 모습(핀, 선, 카메라, 누르기)과 실제 기기 실행은 아직 보지 못했습니다.
 
 ### 키 없이 화면 확인
 
@@ -75,6 +98,7 @@ iPhone과 CarPlay에서 `tmap://` 스킴이 TMAP 길안내를 여는지는 TMAP 
 5. 장소를 고르면 픽업 지도에 파란 선과 "경로·장소 TMAP"이 나오고, 아래 줄의 도착 시간도 흉내 서버 답으로 바뀝니다. 정차 금지 구역은 WAY 서버(`WAY_SERVER_URL`)에서 받습니다. 서버에 닿지 않으면 확인이 실패해서 선과 시간이 나오지 않습니다. 지도를 눌러 핀을 옮기면 흉내 서버가 네 번에 한 번꼴로 30m 넘게 떨어진 도로명 주소를 주고, 그때 아래 줄 이름은 "<동> <번지> 앞"이 됩니다.
 6. 동승자와 내 차 정보를 넣고 준비한 픽업으로 저장한 뒤 CarPlay 창에서 고르면, 확인 화면의 도착 예정도 흉내 서버 답입니다.
 7. TMAP이 실패할 때 모습은 `TMAP_APP_KEY`를 바꿔 다시 빌드하면 봅니다. `stub-invalid`는 403, `stub-quota`는 429 `QUOTA_EXCEEDED`, `stub-throttled`는 429 `THROTTLED`, `stub-slow`는 5초 늦은 답을 흉내 냅니다. 장소는 Apple 지도로, 시간은 WAY 서버나 직선 어림으로 넘어갑니다. 검색어에 "없는"이 들어가면 흉내 서버가 결과 없음(204)을 줍니다.
+8. 흉내 서버는 지도 SDK의 인증과 지도를 흉내 내지 않습니다. SDK를 넣은 빌드에 가짜 키를 쓰면 SDK가 SK 인증 서버에 물어 실패를 받고, 픽업 준비 지도는 바로 Apple 지도로 바뀝니다.
 
 ## 동승자 App Clip
 
@@ -124,7 +148,7 @@ xcodebuild -project Way.xcodeproj -scheme WayClip -destination 'platform=iOS Sim
 
 처음 것은 맥에서 WayKit만, 두 번째 것은 시뮬레이터에서 앱 테스트와 WayKit 테스트를 함께 돌리고, 세 번째 것은 App Clip을 빌드합니다. GitHub Actions(`.github/workflows/ios.yml`)는 `develop`·`main`으로 가는 PR과 두 브랜치에 push할 때 셋 다 돌립니다.
 
-TMAP 시험(`WayTmapTests`)은 네트워크를 쓰지 않습니다. 흉내 서버를 띄웠을 때만 도는 시험도 있습니다:
+TMAP 시험(`WayTmapTests`, `WayTmapMapTests`)은 네트워크를 쓰지 않습니다. `WayTmapMapTests`는 어느 지도를 쓸지와 인증 실패, 5초 넘김, 제때 뜬 경우의 기억을 SDK 없이 시험합니다. 흉내 서버를 띄웠을 때만 도는 시험도 있습니다:
 
 ```bash
 python3 tools/tmap/stub_server.py &
@@ -133,7 +157,7 @@ python3 tools/tmap/stub_server.py &
 
 ## 데이터
 
-- 지도: Apple 지도(MapKit). TMAP 키가 있으면 픽업 지도에 TMAP 차 경로를 선으로 그립니다
+- 지도: TMAP 지도 SDK를 넣고 키가 있으면 픽업 준비 지도는 TMAP 지도, 그 밖에는 Apple 지도(MapKit). 어느 쪽이든 TMAP 차 경로를 받으면 선으로 그립니다
 - 장소 검색과 주소: TMAP 키가 있으면 TMAP, 없거나 TMAP이 답하지 않으면 Apple 지도(MKLocalSearch, CLGeocoder)
 - 남은 시간: TMAP 키가 있으면 TMAP, 다음은 서버 `GET /api/routes/car`, 마지막은 직선 어림
 - 데모 모드의 시연 경로와 장소(`WayKit/Sources/WayData/Demo/FakeWorld.swift`)는 Android 앱의 시연 데이터와 같습니다.
